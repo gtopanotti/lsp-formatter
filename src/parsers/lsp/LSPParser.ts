@@ -247,7 +247,11 @@ export class LSPParser {
     }
     private parse_call_arg(func, args: any[]) {
         if (this.is_var_type()) return this.parse_var_type(this.token.next());
-        if (func && func.value.toLowerCase() == "execsqlex")
+        if (
+            func &&
+            !Array.isArray(func.value) &&
+            func.value.toLowerCase() == "execsqlex"
+        )
             if (args && args.length == 0)
                 if (this.is_str())
                     return this.parse_string(this.token.next(), true);
