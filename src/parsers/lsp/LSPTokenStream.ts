@@ -29,6 +29,8 @@ export interface LSPToken {
     type: LSPTokenType;
     value: any;
     delimiter?: '"' | "'";
+    /* Comentário "@" sem o "@" de fechamento na mesma linha (ex.: enquanto se digita) */
+    unclosed?: boolean;
 }
 
 export class LSPTokenStream {
@@ -137,10 +139,15 @@ export class LSPTokenStream {
     read_comment_char(comment_char) {
         let asteristico = false;
         let str = "";
+        let fechou = false;
         this.input.next();
         while (!this.input.eof()) {
+            // * "@" fecha na mesma linha; sem o "@" de fechamento, o comentário acaba no fim da linha
+            if (comment_char == "@" && "\r\n".indexOf(this.input.peek()) >= 0)
+                break;
             let ch = this.input.next();
             if (comment_char == "@" && ch == "@") {
+                fechou = true;
                 break;
             } else if (comment_char == "/*" && asteristico && ch == "/") {
                 break;
@@ -153,7 +160,7 @@ export class LSPTokenStream {
                 asteristico = false;
             }
         }
-        return str;
+        return { str, fechou };
     }
     read_string(escape_symbol): LSPToken {
         return {
@@ -164,10 +171,13 @@ export class LSPTokenStream {
     }
 
     read_comment(comment_char): LSPToken {
-        return {
+        const { str, fechou } = this.read_comment_char(comment_char);
+        const tok: LSPToken = {
             type: comment_char == "@" ? "comment@" : "comment/",
-            value: this.read_comment_char(comment_char),
+            value: str,
         };
+        if (comment_char == "@" && !fechou) tok.unclosed = true;
+        return tok;
     }
 
     read_empty(): LSPToken {

@@ -49,6 +49,7 @@ var root_prog = true;
 var eol_char: "\n" | "\r\n";
 var next_sql_spaces = 0;
 var global_tabsize = 0;
+var quebra_pendente = false;
 
 function get_delimitadores(delimitador: string): { ini: string; fim: string } {
     let ini = "";
@@ -259,7 +260,8 @@ function unp_unary(ast: AstUnary): string {
 }
 
 function unp_comment(ast: AstComment): string {
-    if (ast.type == "comment@") return "@" + ast.value + "@";
+    if (ast.type == "comment@")
+        return "@" + ast.value + (ast.unclosed ? "" : "@");
     else return "/" + ast.value + "/";
 }
 
@@ -440,9 +442,21 @@ function unparse(
     current_prog: CurrentProg | undefined = undefined
 ): string {
     let breakline = get_breakline(ast, current_prog);
+
+    // * Depois de um "@" sem fechamento, o que vier na mesma linha vira comentário: força a quebra.
+    // * O prog sem delimitador não quebra a linha, mas o primeiro comando dele quebra.
+    if (quebra_pendente && ast.type != "empty") {
+        if (breakline.indexOf(eol_char) < 0 && ast.type != "prog")
+            breakline = eol_char;
+        if (breakline.indexOf(eol_char) > -1) quebra_pendente = false;
+    }
+
     let tab = "";
     if (breakline.indexOf(eol_char) > -1) tab = get_tab(ast, current_prog);
-    return breakline + tab + unparse_ast(ast, current_prog);
+    let retorno = breakline + tab + unparse_ast(ast, current_prog);
+
+    if (ast.type == "comment@" && ast.unclosed) quebra_pendente = true;
+    return retorno;
 }
 
 function unparse_ast(ast: Ast, current_prog: CurrentProg | undefined): string {
@@ -488,6 +502,7 @@ export function unparse_global(ast: Ast, eol: "\n" | "\r\n", tabsize) {
     eol_char = eol;
     next_sql_spaces = 0;
     global_tabsize = tabsize;
+    quebra_pendente = false;
 
     let retorno = unparse(ast, new CurrentProg(undefined));
 

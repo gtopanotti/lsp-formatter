@@ -110,6 +110,8 @@ export interface AstEmpty {
 export interface AstComment {
     type: "comment/" | "comment@";
     value: string;
+    /* "@" sem fechamento: o comentário vai até o fim da linha */
+    unclosed?: boolean;
 }
 
 export interface AstDefinir {

@@ -7,6 +7,7 @@ export interface Position {
 
 var parenteses = 0;
 var escaped = "";
+var escaped_line = 0;
 var parsed_position: Position = undefined;
 
 /* Confere divergencias, se tiver sucesso retorna a nova posição do cursor */
@@ -20,6 +21,7 @@ export function conferir_divergencias(
 
     parenteses = 0;
     escaped = "";
+    escaped_line = 0;
     parsed_position = undefined;
     if (ori_position) parsed_position = { line: -1, character: -1 };
 
@@ -49,6 +51,9 @@ function validar_char(
     tprs: InputStream,
     ori_position: Position = undefined
 ) {
+    // * Comentário "@" acaba na mesma linha, fechado ou não
+    if (escaped == "@" && tori.line != escaped_line) escaped = "";
+
     tratar_selection(tori, tprs, ori_position);
     validar_parenteses(tori, tprs);
 
@@ -74,7 +79,10 @@ function validar_char(
     else if (escaped == '"' && tori.peek() == '"') escaped = "";
     else if (escaped == "") {
         if (tori.peek() == '"') escaped = '"';
-        else if (tori.peek() == "@") escaped = "@";
+        else if (tori.peek() == "@") {
+            escaped = "@";
+            escaped_line = tori.line;
+        }
         else if (tori.peek() == "/" && tori.peek_plus() == "*") escaped = "/*";
     }
     return true;

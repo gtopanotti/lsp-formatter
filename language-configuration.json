@@ -23,13 +23,17 @@
     ],
     "autoCloseBefore": ";:.,=}])>` \n\t",
     "indentationRules": {
-        "increaseIndentPattern": "^((?!\\/\\/).)*(\\{[^}\"'`]*|\\([^)\"'`]*|\\[[^\\]\"'`]*)$",
-        "decreaseIndentPattern": "^((?!.*?\\/\\*).*\\*/)?\\s*[\\)\\}\\]].*$"
-    },
-    "onEnterRules": [
-        {
-            "beforeText": "^\\s*(?:para|se|senao|enquanto).*?:\\s*$",
-            "action": { "indent": "indent" }
+        "increaseIndentPattern": {
+            "pattern": "^((?!\\/\\/).)*(\\{[^}\"'`]*|\\([^)\"'`]*|\\[[^\\]\"'`]*)$|(^|[);]|\\bsenao)\\s*inicio\\s*(@[^@]*@\\s*)?$",
+            "flags": "i"
+        },
+        "decreaseIndentPattern": {
+            "pattern": "^((?!.*?\\/\\*).*\\*/)?\\s*[\\)\\}\\]].*$|^\\s*fim\\b|^\\s*(inicio\\b|\\{)",
+            "flags": "i"
+        },
+        "indentNextLinePattern": {
+            "pattern": "^\\s*((senao\\s+)?se|enquanto|para)\\s*\\(.*\\)\\s*(@[^@]*@\\s*)?$|^\\s*senao\\s*(@[^@]*@\\s*)?$",
+            "flags": "i"
         }
-    ]
+    }
 }

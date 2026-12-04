@@ -1,0 +1,132 @@
+import * as assert from "assert";
+import * as vscode from "vscode";
+
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function abrir(conteudo: string): Promise<vscode.TextEditor> {
+    const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: conteudo });
+    const editor = await vscode.window.showTextDocument(doc);
+    editor.options = { insertSpaces: true, tabSize: 4 };
+    const fim = doc.lineAt(doc.lineCount - 1).range.end;
+    editor.selection = new vscode.Selection(fim, fim);
+    await esperar(100);
+    return editor;
+}
+
+/* Digita caractere por caractere, como no teclado, com pausa entre as teclas: o VS Code só
+ * reindenta ao digitar numa linha já colorida, e a coloração é assíncrona. Sem a pausa,
+ * nenhuma regra de indentação ao digitar roda, nem a do "}". */
+async function digitar(texto: string) {
+    for (const ch of texto) {
+        await vscode.commands.executeCommand("type", { text: ch });
+        await esperar(60);
+    }
+}
+
+function linha(editor: vscode.TextEditor, n: number) {
+    return editor.document.lineAt(n).text;
+}
+
+suite("Indentação ao digitar (G4)", () => {
+    test("Se (...) + Enter indenta; Inicio volta para o nível do Se; Fim também", async () => {
+        const ed = await abrir("Se (nX = 1)");
+        await digitar("\n");
+        assert.strictEqual(linha(ed, 1), "    ");
+        await digitar("Inicio");
+        assert.strictEqual(linha(ed, 1), "Inicio");
+        await digitar("\n");
+        assert.strictEqual(linha(ed, 2), "    ");
+        await digitar("nY = 2;\n");
+        assert.strictEqual(linha(ed, 3), "    ");
+        await digitar("Fim;");
+        assert.strictEqual(linha(ed, 3), "Fim;");
+    });
+
+    test("comando único depois de Se (...): a linha seguinte volta ao nível do Se", async () => {
+        const ed = await abrir("    Se (nX = 1)");
+        await digitar("\nnY = 2;\n");
+        assert.strictEqual(linha(ed, 1), "        nY = 2;");
+        assert.strictEqual(linha(ed, 2), "    ");
+    });
+
+    test("{ na linha de baixo do Se volta para o nível do Se", async () => {
+        const ed = await abrir("Se (nX = 1)");
+        await digitar("\n{");
+        assert.ok(linha(ed, 1).startsWith("{"), JSON.stringify(linha(ed, 1)));
+    });
+
+    test("comando único depois de Senao: a linha seguinte volta ao nível do Senao", async () => {
+        const ed = await abrir("Senao");
+        await digitar("\nnY = 2;\nnZ = 3;");
+        assert.strictEqual(linha(ed, 1), "    nY = 2;");
+        assert.strictEqual(linha(ed, 2), "nZ = 3;");
+    });
+
+    test("Senao, Senao Se, Enquanto e Para indentam a linha seguinte", async () => {
+        for (const cmd of ["Senao", "Senao Se (nX = 2)", "Enquanto (Cur_X.Achou)", "Para (i = 0; i < 3; i++)"]) {
+            const ed = await abrir(cmd);
+            await digitar("\n");
+            assert.strictEqual(linha(ed, 1), "    ", cmd);
+        }
+    });
+
+    test("Funcao X(); + Inicio indenta o corpo", async () => {
+        const ed = await abrir("Funcao Calcular();");
+        await digitar("\nInicio\n");
+        assert.strictEqual(linha(ed, 1), "Inicio");
+        assert.strictEqual(linha(ed, 2), "    ");
+    });
+});
+
+suite("Formatador (F1)", () => {
+    const opcoes = { tabSize: 4, insertSpaces: false };
+
+    async function formatarDocumento(doc: vscode.TextDocument) {
+        const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+            "vscode.executeFormatDocumentProvider",
+            doc.uri,
+            opcoes
+        );
+        assert.ok(edits && edits.length, "o formatador não devolveu alterações");
+        const we = new vscode.WorkspaceEdit();
+        we.set(doc.uri, edits);
+        await vscode.workspace.applyEdit(we);
+    }
+
+    test("formata um documento que não é o do editor ativo", async () => {
+        await abrir("nA=1;\nnB=2;\nnC=3;");
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: "Se (nX = 1)\nnY=2;" });
+        await formatarDocumento(doc);
+        assert.strictEqual(doc.getText(), "Se(nX = 1)\n\tnY = 2;");
+    });
+
+    test("formata sem nenhum editor aberto", async () => {
+        await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: "Se (nX = 1)\nnY=2;" });
+        await formatarDocumento(doc);
+        assert.strictEqual(doc.getText(), "Se(nX = 1)\n\tnY = 2;");
+    });
+
+    test("formata o documento ativo mantendo o cursor no mesmo comando", async () => {
+        const ed = await abrir("nX=1;\nSe(nX=1){nY=2;}");
+        const p = new vscode.Position(1, 10); // * no "nY"
+        ed.selection = new vscode.Selection(p, p);
+        await formatarDocumento(ed.document);
+        assert.strictEqual(ed.document.getText(), "nX = 1;\nSe(nX = 1)\n{\n\tnY = 2;\n}");
+        assert.strictEqual(ed.selection.active.line, 3);
+    });
+});
+
+suite("Estrutura do código", () => {
+    test("comentário @ sem fechar não esconde as funções (G1)", async () => {
+        const doc = await vscode.workspace.openTextDocument({
+            language: "lsp",
+            content: "@ digitando\nFuncao Calcular();\nInicio\n  nX = 1; @ ok @\nFim;\nFuncao Outra(); { nY = 1; }",
+        });
+        const simbolos = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+            "vscode.executeDocumentSymbolProvider",
+            doc.uri
+        );
+        assert.deepStrictEqual(simbolos.map((s) => s.name), ["Calcular", "Outra"]);
+    });
+});
