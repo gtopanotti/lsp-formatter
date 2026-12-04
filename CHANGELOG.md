@@ -4,7 +4,7 @@ All notable changes to the "lsp-formatter" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-## [Unreleased]
+## [0.0.15]
 
 - Comentário `@` sem o `@` de fechamento termina no fim da linha: enquanto se digita, o resto do arquivo não fica mais
   com a cor invertida, e as funções continuam na Estrutura do código
