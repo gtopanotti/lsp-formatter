@@ -3,4 +3,11 @@ dist
 node_modules
 .vscode-test/
 *.vsix
+
+# conversa com o Claude: não vai para o repositório público
 CLAUDE.md
+SUGESTOES.md
+
+# teste contra as regras reais (caminhos e cópias de código de cliente)
+corpus.local.json
+.corpus/

@@ -9,3 +9,7 @@ vsc-extension-quickstart.md
 **/*.map
 **/*.ts
 CLAUDE.md
+SUGESTOES.md
+scripts/**
+corpus.local.json
+.corpus/**
