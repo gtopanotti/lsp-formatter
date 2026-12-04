@@ -4,8 +4,17 @@ import { conferir_divergencias } from "./parsers/Validador";
 import { LSPParser } from "./parsers/lsp/LSPParser";
 import { unparse_global } from "./parsers/lsp/UnParser";
 import { get_text_edits } from "./parsers/get_text_edits";
+import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider";
 
 export function activate(context: vscode.ExtensionContext) {
+    context.subscriptions.push(
+        vscode.languages.registerDocumentSymbolProvider(
+            "lsp",
+            new LSPDocumentSymbolProvider()
+        )
+    );
+
+
     vscode.languages.registerDocumentFormattingEditProvider("lsp", {
         provideDocumentFormattingEdits(document: vscode.TextDocument): any {
             let text = document.getText();

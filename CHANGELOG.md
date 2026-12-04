@@ -6,4 +6,5 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Funções aparecem na Estrutura do código (Outline), no breadcrumb e no `Ctrl+Shift+O`
 - Initial release

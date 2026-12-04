@@ -4,6 +4,8 @@ Uma extensão com suporte a linguagem LSP (Linguagem Senior de Programação), c
 
 Tambem identifica e formata commandos SQL dentro da função ExecSql e quando identifica a função SQL em um cursor;
 
+As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... Fim;`) aparecem na **Estrutura do código** (Outline), no breadcrumb do editor e no `Ctrl+Shift+O`. Funções dentro de comentário ficam de fora.
+
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 
 ![screenshot 2](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-2.gif)
