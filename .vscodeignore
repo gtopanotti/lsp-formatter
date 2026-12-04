@@ -13,3 +13,4 @@ SUGESTOES.md
 scripts/**
 corpus.local.json
 .corpus/**
+.env

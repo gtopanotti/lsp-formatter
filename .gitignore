@@ -11,3 +11,4 @@ SUGESTOES.md
 # teste contra as regras reais (caminhos e cópias de código de cliente)
 corpus.local.json
 .corpus/
+.env
