@@ -49,6 +49,8 @@ No começo de um comando, a lista traz também **trechos prontos** (snippets). `
 
 Ficam depois das palavras com o mesmo começo: `func` e `Enter` continua escrevendo só `Funcao`. Entram já formatados e na indentação da linha. Quando o trecho usa uma variável que ainda precisa de `Definir`, a descrição ao lado da lista avisa. Para não vê-los, desligue `editor.suggest.showSnippets`.
 
+Quando o nome do arquivo tem um **identificador de regra** (`15-VEN-140CNFEC01 - Exemplo.lsp`), aparecem acima da primeira linha o módulo e, quando a extensão sabe, as telas dele. Clicar abre a ficha do identificador na documentação da Senior, com as variáveis; o VS Code pergunta antes se pode abrir o site. O código pode estar em qualquer lugar do nome, e podem ser dois (`VEN-140CNFEC01-140CNFEC02`). Código que a extensão não conhece não mostra nada. Para desligar, use `lsp.fichaDoIdentificador`.
+
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
 **Formatar Seleção** (`Ctrl`+`K` `Ctrl`+`F`) formata só os comandos que a seleção toca e não mexe em mais nada, nem quando há erro de sintaxe em outro ponto do arquivo. Se a seleção pega um pedaço de um `Se`, vai o `Se` inteiro; dentro de um bloco, só os comandos selecionados. O resultado fica na indentação dos comandos em volta. **Formatar a Função Atual**, no menu do botão direito e na paleta de comandos, faz o mesmo com a função em que o cursor está.

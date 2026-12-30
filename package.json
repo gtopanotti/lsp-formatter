@@ -101,6 +101,12 @@
                     "scope": "resource",
                     "description": "Reescreve o SQL de cursor, \"ExecSql\" e \"ExecSqlEx\" e alinha a \"\\\" dos textos em várias linhas ao formatar. Desligada, nenhum texto entre aspas muda, nem o SQL montado em variável: só o código em volta é formatado."
                 },
+                "lsp.fichaDoIdentificador": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Mostra acima da primeira linha o módulo e as telas do identificador de regra que está no nome do arquivo (\"15-VEN-140CNFEC01 - Exemplo.lsp\"), com o link da ficha dele na documentação da Senior."
+                },
                 "lsp.avisos.comentarioSemFechar": {
                     "type": "boolean",
                     "default": true,

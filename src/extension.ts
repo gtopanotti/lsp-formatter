@@ -5,6 +5,7 @@ import { AvisoDeCodificacao } from "./aviso_de_codificacao";
 import { BuscaDoCorpo } from "./busca_do_corpo";
 import { IndiceDeFuncoes } from "./indice_de_funcoes";
 import { cancelar_cursores_pendentes } from "./preservar_cursores";
+import { LSPCodeLensProvider } from "./providers/LSPCodeLensProvider";
 import { LSPCompletionItemProvider } from "./providers/LSPCompletionItemProvider";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
 import { LSPDiagnostics } from "./providers/LSPDiagnostics";
@@ -23,10 +24,12 @@ export function activate(context: vscode.ExtensionContext) {
     const formatador = new LSPFormattingProvider(diagnosticos);
     const indice = new IndiceDeFuncoes();
     const busca = new BuscaDoCorpo();
+    const ficha = new LSPCodeLensProvider();
     context.subscriptions.push(
         diagnosticos,
         indice,
         busca,
+        ficha,
         new AvisoDeCodificacao(),
         vscode.languages.registerDocumentSymbolProvider(LINGUAGENS, new LSPDocumentSymbolProvider()),
         vscode.languages.registerDefinitionProvider(LINGUAGENS, new LSPDefinitionProvider(busca)),
@@ -37,6 +40,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerHoverProvider(LINGUAGENS, new LSPHoverProvider(busca)),
         vscode.languages.registerSignatureHelpProvider(LINGUAGENS, new LSPSignatureHelpProvider(busca), "(", ","),
         vscode.languages.registerCompletionItemProvider(LINGUAGENS, new LSPCompletionItemProvider(), ":", "."),
+        vscode.languages.registerCodeLensProvider(LINGUAGENS, ficha),
         vscode.languages.registerWorkspaceSymbolProvider(new LSPWorkspaceSymbolProvider(indice)),
         vscode.languages.registerDocumentFormattingEditProvider(LINGUAGENS, formatador),
         vscode.languages.registerDocumentRangeFormattingEditProvider(LINGUAGENS, formatador),
