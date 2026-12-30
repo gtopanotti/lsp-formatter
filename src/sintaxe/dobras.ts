@@ -1,4 +1,5 @@
 import { Arvore, Comando, Definir, Elemento, e_no, percorrer } from "./arvore";
+import { contador_de_linhas } from "./posicao";
 import { Espaco, Token } from "./tokens";
 
 /* Um trecho que dá para dobrar. As linhas contam a partir de 0: a "inicio" continua visível, e as
@@ -17,7 +18,8 @@ export interface Dobra {
  *   "Senao", que não pode sumir junto com o "Se".
  * - As outras somem até o fim, a não ser que a última linha tenha mais código. */
 export function listar_dobras(texto: string, arvore: Arvore): Dobra[] {
-    const linha = contador_de_linhas(texto);
+    const onde = contador_de_linhas(texto);
+    const linha = (offset: number) => onde(offset).linha;
     const dobras: Dobra[] = [];
 
     const anotar = (tipo: Dobra["tipo"], inicio: number, fim: number) => {
@@ -114,20 +116,4 @@ function tem_codigo_depois(texto: string, offset: number): boolean {
     fim_da_linha.lastIndex = offset;
     const resto = texto.slice(offset, fim_da_linha.exec(texto)?.index);
     return resto.replace(/@[^@]*@?|\/\*.*?\*\//g, "").trim() !== "";
-}
-
-/* Devolve a função que diz em que linha está um offset, com as quebras de linha do VS Code */
-function contador_de_linhas(texto: string): (offset: number) => number {
-    const inicios = [0];
-    for (const quebra of texto.matchAll(/\r\n|\r|\n/g)) inicios.push(quebra.index! + quebra[0].length);
-    return (offset) => {
-        let de = 0;
-        let ate = inicios.length - 1;
-        while (de < ate) {
-            const meio = (de + ate + 1) >> 1;
-            if (inicios[meio] <= offset) de = meio;
-            else ate = meio - 1;
-        }
-        return de;
-    };
 }

@@ -22,3 +22,20 @@ export function localizar(tokens: Token[], offset: number): Posicao {
     if (tok.antes.some((e) => e.tipo !== "espaco" && dentro(e))) return { indice, lugar: "comentario" };
     return { indice, lugar: "codigo" };
 }
+
+/* Devolve a função que diz em que linha e coluna está um offset. Contam a partir de 0, com as quebras de linha do
+ * VS Code. */
+export function contador_de_linhas(texto: string): (offset: number) => { linha: number; coluna: number } {
+    const inicios = [0];
+    for (const quebra of texto.matchAll(/\r\n|\r|\n/g)) inicios.push(quebra.index! + quebra[0].length);
+    return (offset) => {
+        let de = 0;
+        let ate = inicios.length - 1;
+        while (de < ate) {
+            const meio = (de + ate + 1) >> 1;
+            if (inicios[meio] <= offset) de = meio;
+            else ate = meio - 1;
+        }
+        return { linha: de, coluna: offset - inicios[de] };
+    };
+}

@@ -78,7 +78,8 @@ suite("Renomear (E4)", () => {
             await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
         } finally {
             window.showWarningMessage = original;
-            fs.rmSync(pasta, { recursive: true, force: true });
+            // * O VS Code ainda pode estar segurando a pasta
+            fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
         }
     });
 });

@@ -1,6 +1,7 @@
 // 'use strict';
 import * as path from "path";
 import * as vscode from "vscode";
+import { IndiceDeFuncoes } from "./indice_de_funcoes";
 import { Formatador, formatar } from "./parsers/formatar";
 import { gerar_edicoes } from "./parsers/gerar_edicoes";
 import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
@@ -14,11 +15,14 @@ import { LSPHoverProvider } from "./providers/LSPHoverProvider";
 import { LSPReferenceProvider } from "./providers/LSPReferenceProvider";
 import { LSPRenameProvider } from "./providers/LSPRenameProvider";
 import { LSPSignatureHelpProvider } from "./providers/LSPSignatureHelpProvider";
+import { LSPWorkspaceSymbolProvider } from "./providers/LSPWorkspaceSymbolProvider";
 
 export function activate(context: vscode.ExtensionContext) {
     const diagnosticos = new LSPDiagnostics();
+    const indice = new IndiceDeFuncoes();
     context.subscriptions.push(
         diagnosticos,
+        indice,
         vscode.languages.registerDocumentSymbolProvider(
             "lsp",
             new LSPDocumentSymbolProvider()
@@ -31,6 +35,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerHoverProvider("lsp", new LSPHoverProvider()),
         vscode.languages.registerSignatureHelpProvider("lsp", new LSPSignatureHelpProvider(), "(", ","),
         vscode.languages.registerCompletionItemProvider("lsp", new LSPCompletionItemProvider(), ":", "."),
+        vscode.languages.registerWorkspaceSymbolProvider(new LSPWorkspaceSymbolProvider(indice)),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
             provideDocumentFormattingEdits: (document, options) =>
                 formatar_documento(document, options, diagnosticos),

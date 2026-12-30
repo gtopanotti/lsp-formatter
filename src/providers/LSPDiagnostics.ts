@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { e_fonte_do_usuario } from "../arquivos";
 import { analisar } from "../sintaxe/analisar";
 import { Problema, listar_problemas } from "../sintaxe/problemas";
 import { RegrasLigadas } from "../sintaxe/regras";
@@ -40,7 +41,7 @@ export class LSPDiagnostics implements vscode.Disposable {
     /* Confere o documento agora e devolve o que ficou sublinhado */
     atualizar(documento: vscode.TextDocument): Problema[] {
         this.cancelar(documento);
-        if (!confere(documento)) return [];
+        if (!e_fonte_do_usuario(documento)) return [];
 
         const texto = documento.getText();
         const ligadas = vscode.workspace.getConfiguration("lsp", documento).get<RegrasLigadas>("avisos");
@@ -62,7 +63,7 @@ export class LSPDiagnostics implements vscode.Disposable {
     /* Cada mudança cancela a espera da anterior: só se confere o texto em que a digitação parou */
     private agendar(documento: vscode.TextDocument) {
         this.cancelar(documento);
-        if (!confere(documento)) return;
+        if (!e_fonte_do_usuario(documento)) return;
         this.pendentes.set(
             documento.uri.toString(),
             setTimeout(() => this.atualizar(documento), ATRASO_MS)
@@ -81,11 +82,4 @@ export class LSPDiagnostics implements vscode.Disposable {
         this.eventos.forEach((evento) => evento.dispose());
         this.colecao.dispose();
     }
-}
-
-/* Fica de fora a versão antiga que o Git mostra na comparação: é só leitura, e o aviso dela iria para
- * o painel Problemas junto com o do arquivo */
-function confere({ languageId, uri }: vscode.TextDocument): boolean {
-    if (languageId !== "lsp") return false;
-    return uri.scheme === "untitled" || vscode.workspace.fs.isWritableFileSystem(uri.scheme) === true;
 }
