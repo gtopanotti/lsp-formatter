@@ -1,0 +1,199 @@
+import { analisar } from "./analisar";
+import { Arvore, No, e_no, percorrer } from "./arvore";
+import { achar_chamada } from "./chamada";
+import { achar_funcao, escrever_assinatura, ler_parametro } from "./funcoes";
+import { Nativa, listar_nativas } from "./nativas";
+import { COMECO_DE_VARIAVEL_NO_SQL, Ocorrencia, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
+import { localizar } from "./posicao";
+import { TipoSimbolo, dimensoes_legiveis, tipo_do_simbolo } from "./simbolos";
+import { RESERVADAS, TIPOS_DE_VARIAVEL, Token, ler_tokens, reservada_legivel } from "./tokens";
+
+export interface Sugestao {
+    /* "palavra" é qualquer outra do texto, que o VS Code sugeriria se não houvesse nenhuma sugestão nossa */
+    tipo: TipoSimbolo | "reservada" | "palavra";
+    nome: string;
+    /* Tipo da variável ou assinatura da função */
+    detalhe: string;
+}
+
+export interface Sugestoes {
+    itens: Sugestao[];
+    /* À parte, porque são sempre as mesmas: quem mostra pode guardar os itens prontos */
+    nativas: Nativa[];
+    /* Pedir de novo na próxima letra: a palavra pode virar uma reservada, e aí não há sugestão */
+    incompletas: boolean;
+}
+
+/* O que cabe na posição do cursor */
+type Contexto =
+    | { tipo: "nada" }
+    | { tipo: "codigo" }
+    | { tipo: "variavel_no_sql" }
+    | { tipo: "rotulo" }
+    /* Depois de "objeto.": ainda sem sugestões (métodos e colunas do cursor) */
+    | { tipo: "membro"; objeto: Token | undefined };
+
+/* As sugestões para o cursor, ou undefined se ali não cabe nenhuma: o VS Code mostra então as palavras do
+ * texto, como sem a extensão. "palavras_de_fora" são as dos outros documentos abertos. */
+export function listar_sugestoes(
+    texto: string,
+    offset: number,
+    palavras_de_fora: Iterable<string> = []
+): Sugestoes | undefined {
+    const tokens = ler_tokens(texto);
+    const contexto = ler_contexto(texto, tokens, offset);
+    if (contexto.tipo === "nada" || contexto.tipo === "membro") return undefined;
+
+    const prefixo = /[\p{L}\p{N}_]*$/u.exec(texto.slice(Math.max(0, offset - 100), offset))![0].toLowerCase();
+    const arvore = analisar(texto);
+    // * O nome que está sendo digitado não é uma ocorrência: é o que se quer completar
+    const ocorrencias = listar_ocorrencias(arvore).filter((o) => o.fim < offset || o.inicio >= offset);
+
+    if (contexto.tipo === "rotulo") {
+        const rotulos = ocorrencias.filter((o) => o.especie === "rotulo" && o.papel === "declaracao");
+        const itens = rotulos.map((o) => sugestao("rotulo", texto.slice(o.inicio, o.fim)));
+        return { itens: sem_repetir(itens), nativas: [], incompletas: false };
+    }
+
+    const variaveis = listar_variaveis(texto, arvore, ocorrencias, offset);
+    if (contexto.tipo === "variavel_no_sql") {
+        const itens = variaveis.visiveis.filter((v) => v.tipo === "variavel" || v.tipo === "constante");
+        return { itens, nativas: [], incompletas: false };
+    }
+
+    // * Palavra já inteira: com uma sugestão na tela, o Enter depois do "Inicio" não quebraria a linha
+    if (RESERVADAS.has(prefixo)) return undefined;
+    const reservadas = [...RESERVADAS];
+    const itens = sem_repetir([
+        ...variaveis.visiveis,
+        ...listar_funcoes(texto, ocorrencias),
+        ...reservadas.filter((r) => r.length > 2).map((r) => sugestao("reservada", reservada_legivel(r))),
+    ]);
+    const usadas = new Set(itens.map((s) => s.nome.toLowerCase()));
+    const nativas = listar_nativas().filter((n) => !usadas.has(n.nome.toLowerCase()));
+    for (const n of nativas) usadas.add(n.nome.toLowerCase());
+    for (const nome of [...reservadas, ...variaveis.escondidas]) usadas.add(nome);
+    const palavras = [...listar_palavras(texto, offset), ...palavras_de_fora].filter((p) => !usadas.has(p.toLowerCase()));
+    return {
+        itens: [...itens, ...sem_repetir(palavras.map((p) => sugestao("palavra", p)))],
+        nativas,
+        incompletas: reservadas.some((r) => r.startsWith(prefixo)),
+    };
+}
+
+function sugestao(tipo: Sugestao["tipo"], nome: string, detalhe = ""): Sugestao {
+    return { tipo, nome, detalhe };
+}
+
+/* Sem diferenciar maiúsculas, fica a primeira */
+function sem_repetir(sugestoes: Sugestao[]): Sugestao[] {
+    const por_nome = new Map<string, Sugestao>();
+    for (const s of sugestoes) if (!por_nome.has(s.nome.toLowerCase())) por_nome.set(s.nome.toLowerCase(), s);
+    return [...por_nome.values()];
+}
+
+/* As palavras do texto, inclusive as de comentário e SQL, uma vez cada. Fica de fora a que o cursor toca. */
+export function listar_palavras(texto: string, offset = -1): Set<string> {
+    const palavras = new Set<string>();
+    for (const { 0: palavra, index } of texto.matchAll(/[\p{L}_][\p{L}\p{N}_]*/gu))
+        if (index! >= offset || index! + palavra.length < offset) palavras.add(palavra);
+    return palavras;
+}
+
+function ler_contexto(texto: string, tokens: Token[], offset: number): Contexto {
+    const { indice, lugar } = localizar(tokens, offset);
+    if (lugar === "comentario") return { tipo: "nada" };
+    if (lugar === "texto") {
+        const { inicio } = tokens[indice];
+        return { tipo: COMECO_DE_VARIAVEL_NO_SQL.test(texto.slice(inicio, offset)) ? "variavel_no_sql" : "nada" };
+    }
+
+    // * O que vem antes da palavra que está sendo digitada
+    const tok = tokens[indice];
+    const digitando = tok.inicio < offset && (tok.tipo === "nome" || tok.tipo === "reservada");
+    if (tok.inicio < offset && tok.tipo === "numero") return { tipo: "nada" };
+    const i = digitando || tok.inicio >= offset ? indice - 1 : indice;
+    const anterior: Token | undefined = tokens[i];
+    if (anterior?.valor === ".") return { tipo: "membro", objeto: tokens[i - 1] };
+    // * Acabou de digitar um rótulo: "FimRegra:"
+    if (anterior?.valor === ":" && anterior.fim === offset) return { tipo: "nada" };
+
+    const mesma_linha = anterior && !texto.slice(anterior.fim, offset).includes("\n");
+    if (mesma_linha && e_nome_novo(tokens, i)) return { tipo: "nada" };
+    if (mesma_linha && anterior.valor === "vapara") return { tipo: "rotulo" };
+    if (achar_chamada(tokens, offset)?.declaracao) return { tipo: "nada" };
+    return { tipo: "codigo" };
+}
+
+/* Depois do token vem um nome que está sendo criado, ou o tipo dele: "Definir |", "Definir Alfa |",
+ * "Alfa End |", "Funcao |" */
+function e_nome_novo(tokens: Token[], i: number): boolean {
+    const { tipo, valor } = tokens[i];
+    if (tipo === "reservada") return valor === "definir" || valor === "funcao" || TIPOS_DE_VARIAVEL.has(valor);
+    // * Dois nomes seguidos: o primeiro é um tipo ("interno.com.senior.X ws|"), menos em "Cur_X.SQL aSql"
+    return tipo === "nome" && !(valor === "sql" && tokens[i - 1]?.valor === ".");
+}
+
+/* A função em que o cursor está. A que não tem o "}" vai até o próximo comando. */
+function funcao_do_cursor(arvore: Arvore, offset: number): No | undefined {
+    let achada: No | undefined;
+    let sem_fim: No | undefined;
+    percorrer(arvore.programa, (e) => {
+        if (sem_fim && e.inicio >= sem_fim.fim) {
+            if (offset <= e.inicio) achada = sem_fim;
+            sem_fim = undefined;
+        }
+        if (!e_no(e) || e.inicio >= offset) return false;
+        if (e.tipo === "funcao") {
+            if (offset < e.fim) achada = e;
+            else if (e.corpo && !e.corpo.fecha) sem_fim = e;
+            return false;
+        }
+        return true;
+    });
+    return achada;
+}
+
+/* As variáveis que valem na posição, pela mesma regra do F12: as declaradas, com o tipo, e as que o fonte
+ * usa sem "Definir" (do sistema, campo de tela). "escondidas" são as que só existem em outra função. */
+function listar_variaveis(texto: string, arvore: Arvore, ocorrencias: Ocorrencia[], offset: number) {
+    const por_nome = new Map<string, Ocorrencia[]>();
+    for (const o of ocorrencias) {
+        if (o.especie !== "variavel") continue;
+        const iguais = por_nome.get(o.valor);
+        if (iguais) iguais.push(o);
+        else por_nome.set(o.valor, [o]);
+    }
+
+    const aqui = { especie: "variavel" as const, escopo: funcao_do_cursor(arvore, offset), inicio: offset };
+    const visiveis: Sugestao[] = [];
+    const escondidas: string[] = [];
+    for (const [valor, iguais] of por_nome) {
+        const declaradas = iguais.filter((o) => o.papel !== "uso");
+        const dono = onde_foi_declarada(aqui, declaradas);
+        const { declarada } = declaradas.find((d) => d.escopo === dono) ?? {};
+        if (declarada?.tipo === "variavel") {
+            const { nome, tipo, direcao } = ler_parametro(declarada);
+            const detalhe = tipo + dimensoes_legiveis(texto, declarada) + (direcao === "saida" ? " End" : "");
+            visiveis.push(sugestao(tipo_do_simbolo(declarada), nome, detalhe));
+            continue;
+        }
+        // * Fora da função que a declara, o mesmo nome é outra variável
+        const sem_definir = iguais.find(
+            (o) => o.papel === "uso" && (!declaradas.length || onde_foi_declarada(o, declaradas) === undefined)
+        );
+        if (sem_definir)
+            visiveis.push(sugestao("variavel", texto.slice(sem_definir.inicio, sem_definir.fim), "sem Definir neste arquivo"));
+        else escondidas.push(valor);
+    }
+    return { visiveis, escondidas };
+}
+
+/* As funções do arquivo, implementadas ou só com o "Definir Funcao" */
+function listar_funcoes(texto: string, ocorrencias: Ocorrencia[]): Sugestao[] {
+    const declaradas = ocorrencias.filter((o) => o.especie === "funcao" && o.papel !== "uso");
+    return [...new Set(declaradas.map((o) => o.valor))].flatMap((nome) => {
+        const funcao = achar_funcao(texto, declaradas, nome);
+        return funcao ? [sugestao("funcao", funcao.nome, escrever_assinatura(funcao).texto)] : [];
+    });
+}

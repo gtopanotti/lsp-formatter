@@ -1,0 +1,97 @@
+import * as assert from "assert";
+import { Sugestao, listar_sugestoes } from "../../sintaxe/sugestoes";
+
+function sugerir(fonte: string, de_fora: string[] = []) {
+    const offset = fonte.indexOf("|");
+    assert.ok(offset >= 0);
+    const sugestoes = listar_sugestoes(fonte.replace("|", ""), offset, de_fora);
+    if (sugestoes) {
+        const nomes = [...sugestoes.itens, ...sugestoes.nativas].map((s) => s.nome.toLowerCase());
+        assert.strictEqual(new Set(nomes).size, nomes.length, "nome repetido: " + fonte);
+    }
+    return sugestoes;
+}
+const achar = (fonte: string, nome: string, de_fora?: string[]): Sugestao | undefined =>
+    sugerir(fonte, de_fora)?.itens.find((s) => s.nome === nome);
+const nomes = (fonte: string) => sugerir(fonte)?.itens.map((s) => s.nome);
+
+const FONTE = [
+    "Definir Alfa aNome[30];",
+    "Definir Cursor Cur_X;",
+    "Funcao Um(Numero End pUm); { Definir Numero nUm; pUm = CodEmp; {1} }",
+    "Funcao Dois(Numero pDois); { Definir Data aNome; {2} }",
+    "{3}",
+].join("\n");
+const em = (lugar: number, digitado = "x|") =>
+    FONTE.replace(`{${lugar}}`, digitado).replace(/\{\d\}/g, "");
+
+suite("Autocomplete", () => {
+    test("nativas, funções, variáveis e palavras reservadas, sem repetir", () => {
+        assert.ok(sugerir("|")?.nativas.some((n) => n.nome === "IntParaAlfa"));
+        assert.deepStrictEqual(achar(em(3), "Um"), { tipo: "funcao", nome: "Um", detalhe: "Um(Numero End pUm)" });
+        assert.deepStrictEqual(achar(em(3), "Cur_X"), { tipo: "cursor", nome: "Cur_X", detalhe: "Cursor" });
+        assert.strictEqual(achar(em(3), "Definir")?.tipo, "reservada");
+        const com_nome_de_nativa = sugerir("Funcao Truncar(Alfa pX); { }\nx|");
+        assert.ok(!com_nome_de_nativa?.nativas.some((n) => n.nome === "Truncar"));
+        assert.strictEqual(com_nome_de_nativa?.itens.filter((s) => s.nome === "Truncar").length, 1);
+    });
+
+    test("escopo: a da função esconde a do arquivo, e parâmetro não sai da função", () => {
+        assert.strictEqual(achar(em(3), "aNome")?.detalhe, "Alfa[30]");
+        assert.strictEqual(achar(em(2), "aNome")?.detalhe, "Data");
+        assert.strictEqual(achar(em(1), "pUm")?.detalhe, "Numero End");
+        for (const lugar of [2, 3]) assert.ok(!nomes(em(lugar))?.includes("pUm"), "pUm em " + lugar);
+        // * O Definir de uma função vale para as seguintes
+        assert.strictEqual(achar(em(2), "nUm")?.detalhe, "Numero");
+    });
+
+    test("dentro de função ainda sem o }", () => {
+        assert.strictEqual(achar("Funcao Um(Numero pUm);\n{\n    x|", "pUm")?.detalhe, "Numero");
+        assert.strictEqual(achar("Funcao Um(Numero pUm);\n{\n    |\n", "pUm")?.detalhe, "Numero");
+        assert.ok(!nomes("Funcao Um(Numero pUm);\n{\n}\n|")?.includes("pUm"));
+    });
+
+    test("variável usada sem Definir, e não o próprio nome que se está digitando", () => {
+        assert.strictEqual(achar(em(3), "CodEmp")?.tipo, "variavel");
+        assert.ok(!nomes("nNova|")?.includes("nNova"));
+        assert.ok(nomes("nNova = 1;\nnNova|")?.includes("nNova"));
+    });
+
+    test("as outras palavras do texto e dos outros documentos continuam, uma vez cada", () => {
+        const fonte = '@ observacao @\nCur_X.SQL "SELECT Coluna, COLUNA FROM T";\nx|';
+        assert.strictEqual(achar(fonte, "observacao")?.tipo, "palavra");
+        assert.strictEqual(achar(fonte, "Coluna")?.tipo, "palavra");
+        assert.strictEqual(achar(fonte, "vizinha", ["vizinha", "COLUNA", "intparaalfa"])?.tipo, "palavra");
+    });
+
+    test("nada em comentário, em texto e depois do ponto", () => {
+        for (const codigo of ["@ x|", "@ x| @", "/* x|", 'aT = "x|";', 'aT = "x|', 'aT = "HH24:|";', "Cur_X.|", "Cur_X.x|"])
+            assert.strictEqual(sugerir(codigo), undefined, codigo);
+    });
+
+    test("depois do : no SQL, só as variáveis que cabem ali", () => {
+        for (const digitado of [":|", ":aN|", ":BLOB(|"]) {
+            const itens = nomes(em(3, `Cur_X.SQL "SELECT A FROM T WHERE B = ${digitado}";`));
+            assert.deepStrictEqual(itens?.sort(), ["CodEmp", "aNome", "nUm"], digitado);
+        }
+        assert.strictEqual(sugerir(em(3, "FimRegra:|")), undefined);
+    });
+
+    test("nada onde o nome está sendo criado", () => {
+        for (const codigo of ["Definir |", "Definir Alfa a|", "Funcao F|", "Definir Funcao F|", "Funcao F(N|", "Funcao F(Numero End n|"])
+            assert.strictEqual(sugerir(codigo), undefined, codigo);
+        assert.strictEqual(sugerir("Definir interno.com.empresa.Servico ws|"), undefined);
+        assert.ok(sugerir("Cur_X.SQL a|"));
+        assert.ok(sugerir("Se (nX = 1) M|"));
+    });
+
+    test("palavra reservada inteira não tem sugestão, para o Enter quebrar a linha", () => {
+        for (const palavra of ["Inicio|", "Fim|", "senao|", "Pare|"]) assert.strictEqual(sugerir(palavra), undefined, palavra);
+        assert.strictEqual(sugerir("Inici|")?.incompletas, true);
+        assert.strictEqual(sugerir("Inici_|")?.incompletas, false);
+    });
+
+    test("depois de VaPara, os rótulos", () => {
+        assert.deepStrictEqual(nomes("FimRegra:\nVaPara |"), ["FimRegra"]);
+    });
+});

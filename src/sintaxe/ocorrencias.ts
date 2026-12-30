@@ -1,4 +1,4 @@
-import { Arvore, No, e_no, percorrer } from "./arvore";
+import { Arvore, Assinatura, No, Variavel, e_no, percorrer } from "./arvore";
 import { Token } from "./tokens";
 
 export interface Trecho {
@@ -18,12 +18,17 @@ export interface Ocorrencia extends Trecho {
     comando?: Trecho;
     /* A função em que está; sem ela, o nível do arquivo */
     escopo?: No;
+    /* Fora do uso, o nó que declara: a variável ou a assinatura da função */
+    declarada?: Variavel | Assinatura;
 }
 
 /* ":nCodEmp" num texto é a variável nCodEmp, e ":BLOB(aDados)", a aDados. Vale para qualquer texto,
  * porque o SQL também é montado aos pedaços em variável. Colado numa palavra não é variável:
  * "HH24:MI", "font-family:Arial". */
-const VARIAVEL_NO_SQL = /(?<![\p{L}\p{N}_:]):(?:blob\s*\(\s*)?([\p{L}_][\p{L}\p{N}_]*)/giu;
+const VARIAVEL_NO_SQL = /(?<![\p{L}\p{N}_:]):(?:blob\s*\(\s*)?(?!blob\s*\()([\p{L}_][\p{L}\p{N}_]*)/giu;
+
+/* A mesma variável ainda sendo digitada, no fim do trecho: ":", ":nCod" */
+export const COMECO_DE_VARIAVEL_NO_SQL = /(?<![\p{L}\p{N}_:]):(?:blob\s*\(\s*)?(?:[\p{L}_][\p{L}\p{N}_]*)?$/iu;
 
 /* Todas as ocorrências, na ordem do texto. Ficam de fora comentário, campo de tabela e o que vem
  * depois do ".": coluna de cursor, campo de lista e método. */
@@ -36,11 +41,12 @@ export function listar_ocorrencias(arvore: Arvore): Ocorrencia[] {
             especie: Ocorrencia["especie"],
             nome: Token | undefined,
             papel: Ocorrencia["papel"],
+            declarada?: Ocorrencia["declarada"],
             comando?: Trecho
         ) => {
             if (!nome) return;
             const { valor, inicio, fim } = nome;
-            ocorrencias.push({ especie, valor, papel, inicio, fim, comando, escopo });
+            ocorrencias.push({ especie, valor, papel, inicio, fim, comando, escopo, declarada });
         };
 
         percorrer(raiz, (e) => {
@@ -65,14 +71,14 @@ export function listar_ocorrencias(arvore: Arvore): Ocorrencia[] {
                     entrar(e, e);
                     return false;
                 case "assinatura":
-                    if (raiz.tipo === "funcao") anotar("funcao", e.nome, "implementacao", raiz);
-                    else anotar("funcao", e.nome, "declaracao");
+                    if (raiz.tipo === "funcao") anotar("funcao", e.nome, "implementacao", e, raiz);
+                    else anotar("funcao", e.nome, "declaracao", e);
                     return true;
                 case "parametros":
-                    for (const v of e.variaveis) anotar("variavel", v.nome, "parametro");
+                    for (const v of e.variaveis) anotar("variavel", v.nome, "parametro", v);
                     return false;
                 case "variavel":
-                    anotar("variavel", e.nome, "declaracao");
+                    anotar("variavel", e.nome, "declaracao", e);
                     return true;
                 case "campos":
                     return false;
@@ -119,8 +125,11 @@ export function achar_ocorrencias(arvore: Arvore, offset: number): OcorrenciasDo
 /* A função em que está a declaração que vale para a ocorrência; undefined é o nível do arquivo.
  * Vale a da própria função e, sem ela, a do arquivo. Sem nenhuma das duas, a da função mais próxima
  * acima: o "Definir" de uma função vale para as seguintes, e regra real conta com isso até para
- * cursor. Parâmetro não sai da função. */
-function onde_foi_declarada(o: Ocorrencia, declaradas: Ocorrencia[]): No | undefined {
+ * cursor. Parâmetro não sai da função. "declaradas" são as declarações do mesmo nome. */
+export function onde_foi_declarada(
+    o: Pick<Ocorrencia, "especie" | "escopo" | "inicio">,
+    declaradas: Ocorrencia[]
+): No | undefined {
     if (o.especie === "funcao") return undefined;
     if (declaradas.some((d) => d.escopo === o.escopo)) return o.escopo;
     if (declaradas.some((d) => !d.escopo)) return undefined;

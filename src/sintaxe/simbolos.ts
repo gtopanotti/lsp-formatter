@@ -1,6 +1,6 @@
-import { Arvore, CursorSql, Definir, Funcao, No, Rotulo, e_no, percorrer } from "./arvore";
+import { Arvore, CursorSql, Definir, Funcao, No, Rotulo, Variavel, e_no, percorrer } from "./arvore";
 import { tabelas_do_from } from "./tabelas_do_from";
-import { Token, conteudo_do_texto } from "./tokens";
+import { Token, conteudo_do_texto, reservada_legivel } from "./tokens";
 
 /* O que aparece na estrutura do código. "variavel" é alfa, numero ou data; "constante", a mesma
  * coisa com o prefixo "C_"; "servico", todo tipo com ponto ("interno.com.senior..."). */
@@ -96,18 +96,26 @@ function simbolo_do_rotulo(rotulo: Rotulo): Simbolo {
 function simbolo_da_variavel(texto: string, definir: Definir): Simbolo | undefined {
     const variavel = definir.variavel;
     if (!variavel?.nome) return undefined;
-    const { nome, tipo_variavel, tokens_tipo, dimensoes } = variavel;
+    const detalhe = tipo_legivel(variavel) + dimensoes_legiveis(texto, variavel);
+    return criar(tipo_do_simbolo(variavel), variavel.nome, detalhe, definir);
+}
 
-    const escrito = tokens_tipo.map((t) => t.texto).join("");
-    const servico = tokens_tipo[0].tipo === "nome";
-    const tipo_legivel = servico ? escrito : escrito[0].toUpperCase() + escrito.slice(1).toLowerCase();
-    const detalhe = tipo_legivel + dimensoes.map((d) => numa_linha(texto, d)).join("");
+export function tipo_do_simbolo({ nome, tipo_variavel, tokens_tipo }: Variavel): TipoSimbolo {
+    if (tokens_tipo[0].tipo === "nome") return "servico";
+    if (tipo_variavel === "cursor") return "cursor";
+    if (["lista", "tabela", "grid"].includes(tipo_variavel)) return "lista";
+    return nome?.valor.startsWith("c_") ? "constante" : "variavel";
+}
 
-    let tipo: TipoSimbolo = nome.valor.startsWith("c_") ? "constante" : "variavel";
-    if (servico) tipo = "servico";
-    else if (tipo_variavel === "cursor") tipo = "cursor";
-    else if (["lista", "tabela", "grid"].includes(tipo_variavel)) tipo = "lista";
-    return criar(tipo, nome, detalhe, definir);
+/* "Alfa", "Numero" ou, no serviço, o tipo como está no fonte */
+export function tipo_legivel({ tokens_tipo }: Variavel): string {
+    if (tokens_tipo[0].tipo === "nome") return tokens_tipo.map((t) => t.texto).join("");
+    return reservada_legivel(tokens_tipo[0].valor);
+}
+
+/* "[10]" ou, sem dimensão, "" */
+export function dimensoes_legiveis(texto: string, { dimensoes }: Variavel): string {
+    return dimensoes.map((d) => numa_linha(texto, d)).join("");
 }
 
 /* O trecho do fonte com os espaços normalizados: "(Numero pVal, Alfa End aRet)" */

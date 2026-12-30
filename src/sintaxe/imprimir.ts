@@ -16,7 +16,7 @@ import {
     percorrer,
 } from "./arvore";
 import { conferir_texto } from "./conferir";
-import { Espaco, Token, ler_tokens } from "./tokens";
+import { Espaco, Token, ler_tokens, reservada_legivel } from "./tokens";
 
 /* Escreve o código formatado a partir da árvore, sem alterá-la. O que muda em relação ao original é
  * só isto, e o conferir.ts confere:
@@ -51,12 +51,6 @@ interface Lista {
 }
 
 const LARGURA_MINIMA = 100;
-
-const PALAVRAS: { [valor: string]: string } = { execsql: "ExecSql", vapara: "VaPara" };
-
-function palavra(tok: Token): string {
-    return PALAVRAS[tok.valor] ?? tok.valor[0].toUpperCase() + tok.valor.slice(1);
-}
 
 function nova_lista(nivel: number): Lista {
     return { nivel, vazia: true, colada: false, depois_de_definir: false };
@@ -266,7 +260,7 @@ class Impressor {
     }
 
     private palavra(tok: Token, espaco: string) {
-        this.escrever(tok, espaco, palavra(tok));
+        this.escrever(tok, espaco, reservada_legivel(tok.valor));
     }
 
     /* O ";" do fim do comando. Só falta onde a linguagem aceita, e aí fica faltando, menos depois do
@@ -293,7 +287,7 @@ class Impressor {
     /* "}" ou "Fim;" na linha dele. Depois do "Fim" o ";" é sempre escrito. */
     private fechar(fecha: Token, ultimo: Elemento, nivel: number) {
         this.comentarios(fecha);
-        this.partes.push(this.quebra(nivel), palavra(fecha));
+        this.partes.push(this.quebra(nivel), reservada_legivel(fecha.valor));
         this.nivel = nivel;
         if (ultimo !== fecha && !e_no(ultimo)) this.ponto_e_virgula_solto(ultimo);
         else if (fecha.valor === "fim") this.partes.push(";");
@@ -337,7 +331,7 @@ class Impressor {
     }
 
     private senao(tok: Token, corpo: Comando | undefined, lista: Lista): Lista | undefined {
-        this.partes.push(palavra(tok), " ");
+        this.partes.push(reservada_legivel(tok.valor), " ");
         if (corpo?.tipo !== "se" || primeiro_token(corpo).antes.some(e_comentario)) return this.corpo(corpo, lista);
 
         // * "Senao Se (...)" fica na mesma linha e no mesmo nível

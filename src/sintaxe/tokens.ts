@@ -46,7 +46,7 @@ export const TIPOS_DE_VARIAVEL = new Set([
     "grid",
 ]);
 
-const RESERVADAS = new Set([
+export const RESERVADAS = new Set([
     ...TIPOS_DE_VARIAVEL,
     "funcao",
     "se",
@@ -64,6 +64,13 @@ const RESERVADAS = new Set([
     "regra",
     "vapara",
 ]);
+
+const RESERVADAS_COMPOSTAS: { [valor: string]: string } = { execsql: "ExecSql", vapara: "VaPara" };
+
+/* A palavra reservada com as maiúsculas que o formatador usa: "Definir", "ExecSql" */
+export function reservada_legivel(valor: string): string {
+    return RESERVADAS_COMPOSTAS[valor] ?? valor[0].toUpperCase() + valor.slice(1);
+}
 
 /* Do mais longo para o mais curto. Ler pela lista, e não juntar todo sinal seguido, é o que
  * separa o "-" de "nX=-1" e "nX>-1". */

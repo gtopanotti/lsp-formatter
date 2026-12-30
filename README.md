@@ -12,6 +12,12 @@ As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... 
 
 Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem diferenciar maiúsculas e sem misturar com a variável de mesmo nome de outra função.
 
+Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela; sobre uma variável ou um cursor, o tipo do `Definir`.
+
+Ao digitar `(` ou `,` numa chamada, a **ajuda de parâmetros** mostra em qual deles o cursor está e quais são de saída. `Ctrl`+`Shift`+`Espaço` abre de novo.
+
+O **autocomplete** sugere as nativas, as funções do arquivo e as variáveis e os cursores que valem naquele ponto. Dentro do SQL, o `:` abre a lista das variáveis.
+
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
 Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"` nas configurações do VS Code (o padrão continua `"atual"`). O resultado é quase sempre o mesmo, mas ele formata também código que o atual recusa, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada.

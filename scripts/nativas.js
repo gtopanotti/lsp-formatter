@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /*
- * Mantém a lista de funções nativas da gramática (padrão "support.function" em
- * syntaxes/lsp.tmLanguage.json). A lista fica em scripts/nativas.txt, um nome por linha.
+ * Mantém as funções nativas: a lista da gramática (padrão "support.function" em
+ * syntaxes/lsp.tmLanguage.json) e as assinaturas (dados/nativas.json). Os nomes ficam em
+ * scripts/nativas.txt, um por linha, e as correções de assinatura em scripts/nativas-ajustes.txt.
  *
  * Uso:
- *   node scripts/nativas.js                         regrava a gramática a partir do nativas.txt
- *   node scripts/nativas.js <caminho/funcoes.jsonl> junta os nomes de um catálogo JSONL (campo
- *                                                   "nome", como o catalogo/funcoes.jsonl da skill
- *                                                   lsp-senior) ao nativas.txt e regrava a gramática
+ *   node scripts/nativas.js                         regrava a gramática e o JSON a partir dos .txt
+ *   node scripts/nativas.js <caminho/funcoes.jsonl> junta os nomes de um catálogo JSONL (como o
+ *                                                   catalogo/funcoes.jsonl da skill lsp-senior) ao
+ *                                                   nativas.txt, relê dele as assinaturas e regrava tudo
  *
  * A gramática recebe a lista como árvore de prefixos ("abrir(?:log|tela...)?"): com 1.015 nomes,
  * a alternância simples deixava a colorização 2x mais lenta no corpus; a árvore é tão rápida
@@ -15,6 +16,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { gerar_assinaturas } = require("./assinaturas");
 
 const GRAMATICA = path.join(__dirname, "..", "syntaxes", "lsp.tmLanguage.json");
 const LISTA = path.join(__dirname, "nativas.txt");
@@ -74,3 +76,4 @@ fs.writeFileSync(GRAMATICA, texto.replace(padrao, (_, ini) => ini + JSON.stringi
 fs.writeFileSync(LISTA, lista.join("\n") + "\n");
 
 console.log(`Nativas: ${lista.length} (${lista.length - antes} novas)`);
+gerar_assinaturas(nomes, catalogo);

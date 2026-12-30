@@ -4,12 +4,15 @@ import * as vscode from "vscode";
 import { Formatador, formatar } from "./parsers/formatar";
 import { gerar_edicoes } from "./parsers/gerar_edicoes";
 import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
+import { LSPCompletionItemProvider } from "./providers/LSPCompletionItemProvider";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
 import { LSPDiagnostics } from "./providers/LSPDiagnostics";
 import { LSPDocumentHighlightProvider } from "./providers/LSPDocumentHighlightProvider";
 import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider";
 import { LSPFoldingRangeProvider } from "./providers/LSPFoldingRangeProvider";
+import { LSPHoverProvider } from "./providers/LSPHoverProvider";
 import { LSPReferenceProvider } from "./providers/LSPReferenceProvider";
+import { LSPSignatureHelpProvider } from "./providers/LSPSignatureHelpProvider";
 
 export function activate(context: vscode.ExtensionContext) {
     const diagnosticos = new LSPDiagnostics();
@@ -23,6 +26,9 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerReferenceProvider("lsp", new LSPReferenceProvider()),
         vscode.languages.registerDocumentHighlightProvider("lsp", new LSPDocumentHighlightProvider()),
         vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
+        vscode.languages.registerHoverProvider("lsp", new LSPHoverProvider()),
+        vscode.languages.registerSignatureHelpProvider("lsp", new LSPSignatureHelpProvider(), "(", ","),
+        vscode.languages.registerCompletionItemProvider("lsp", new LSPCompletionItemProvider(), ":"),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
             provideDocumentFormattingEdits: (document, options) =>
                 formatar_documento(document, options, diagnosticos),

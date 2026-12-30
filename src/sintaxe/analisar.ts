@@ -43,7 +43,7 @@ const PRECEDENCIA: { [operador: string]: number } = {
 
 /* Reservadas que só aparecem no começo de um comando ou no fim de um bloco: ao pular o que não
  * entendeu, a leitura para nelas. */
-const COMECO_DE_COMANDO = new Set([
+export const COMECO_DE_COMANDO = new Set([
     "definir",
     "funcao",
     "se",
