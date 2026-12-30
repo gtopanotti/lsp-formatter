@@ -34,6 +34,7 @@ const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"))
 const { analisar } = require(path.join(SINTAXE, "analisar"));
 const { imprimir_original } = require(path.join(SINTAXE, "arvore"));
 const { listar_simbolos } = require(path.join(SINTAXE, "simbolos"));
+const { listar_dobras } = require(path.join(SINTAXE, "dobras"));
 
 function args() {
     const a = process.argv.slice(2);
@@ -157,6 +158,8 @@ function processar(arquivo, base) {
     } catch (e) {
         r.funcoes = r.simbolos = ["!! " + e.message];
         r.erros_sintaxe = ["!! " + e.message];
+        r.dobras = [];
+        r.dobra_invalida = e.message;
     }
     return r;
 }
@@ -180,6 +183,27 @@ function ler_estrutura(texto, r) {
         }
     };
     anotar(listar_simbolos(texto, arvore), "");
+
+    const dobras = listar_dobras(texto, arvore);
+    r.dobras = dobras.map((d) => `${d.tipo} ${d.inicio + 1}-${d.fim + 1}`);
+    r.dobra_invalida = conferir_dobras(texto, dobras);
+}
+
+/* O VS Code aceita uma dobra por linha e não aceita dobras cruzadas. Devolve o primeiro problema. */
+function conferir_dobras(texto, dobras) {
+    const linhas = texto.split(/\r\n|\r|\n/).length;
+    const abertas = [];
+    let anterior = -1;
+    for (const d of dobras) {
+        const onde = `(linha ${d.inicio + 1})`;
+        if (d.inicio <= anterior) return `duas dobras na mesma linha ou fora de ordem ${onde}`;
+        if (d.fim <= d.inicio || d.fim >= linhas) return `dobra vazia ou fora do arquivo ${onde}`;
+        while (abertas.length && abertas[abertas.length - 1].fim < d.inicio) abertas.pop();
+        if (abertas.length && d.fim > abertas[abertas.length - 1].fim) return `dobras cruzadas ${onde}`;
+        abertas.push(d);
+        anterior = d.inicio;
+    }
+    return undefined;
 }
 
 function resumo(res) {
@@ -205,6 +229,9 @@ function resumo(res) {
         `Parser em árvore: ${res.filter((r) => r.erros_sintaxe.length).length} arquivo(s) com erro, ` +
             `${res.filter((r) => !r.ida_e_volta).length} em que a árvore não devolve o texto original`
     );
+    const invalidas = res.filter((r) => r.dobra_invalida);
+    console.log(`Dobras: ${total("dobras")}; ${invalidas.length} arquivo(s) com dobra inválida`);
+    for (const r of invalidas.slice(0, 10)) console.log(`  ${r.arquivo}: ${r.dobra_invalida}`);
     const lentos = res.filter((r) => r.ms > 1000);
     if (lentos.length) console.log(`Mais de 1 s: ${lentos.map((r) => r.arquivo).join(", ")}`);
 
@@ -239,7 +266,7 @@ function comparar(nome, res) {
     fs.mkdirSync(dir_atual, { recursive: true });
 
     const regrediu = [], corrigiu = [], erro_mudou = [], saida_mudou = [], estrutura = [];
-    const simbolos = [], sintaxe = [];
+    const simbolos = [], sintaxe = [], dobras = [];
     const novos = [];
     for (const r of res) {
         const a = antes.get(r.absoluto);
@@ -263,7 +290,7 @@ function comparar(nome, res) {
             const entra = r.funcoes.filter((f) => !a.funcoes.includes(f));
             estrutura.push(`${r.arquivo}: -[${sai}] +[${entra}]`);
         }
-        // * Retratos anteriores ao parser em árvore não têm estes campos
+        // * Retratos antigos não têm estes campos
         const trocas = (campo, lista) => {
             if (!a[campo] || a[campo].join("\n") == r[campo].join("\n")) return;
             const sai = a[campo].filter((s) => !r[campo].includes(s));
@@ -272,6 +299,7 @@ function comparar(nome, res) {
         };
         trocas("simbolos", simbolos);
         trocas("erros_sintaxe", sintaxe);
+        trocas("dobras", dobras);
     }
 
     const bloco = (titulo, lista) => {
@@ -287,6 +315,7 @@ function comparar(nome, res) {
     bloco("Funções na estrutura mudaram", estrutura);
     bloco("Símbolos na estrutura mudaram (até 5 por arquivo)", simbolos);
     bloco("Erros do parser em árvore mudaram (até 5 por arquivo)", sintaxe);
+    bloco("Dobras mudaram (até 5 por arquivo)", dobras);
     if (novos.length) bloco("Arquivos novos no corpus", novos);
     if (antes.size) bloco("Arquivos que sumiram do corpus", [...antes.values()].map((r) => r.arquivo));
 }

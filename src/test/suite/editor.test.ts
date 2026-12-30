@@ -357,3 +357,65 @@ suite("Destaque das ocorrências sob o cursor (E3)", () => {
         assert.deepStrictEqual(await destaques("NOME"), ["1 NOME", "1 NOME"]);
     });
 });
+
+suite("Dobrar código (G5)", () => {
+    const fonte = [
+        /* 0 */ "@ Regra de exemplo @",
+        /* 1 */ "@ sem indentação @",
+        /* 2 */ "Definir Alfa aNom;",
+        /* 3 */ "Definir Cursor Cur_Cli;",
+        /* 4 */ "Se (nX = 1)",
+        /* 5 */ "Inicio",
+        /* 6 */ 'Cur_Cli.SQL "SELECT NOME \\',
+        /* 7 */ 'FROM CLIENTE";',
+        /* 8 */ "Cur_Cli.AbrirCursor();",
+        /* 9 */ "Fim Senao Inicio",
+        /* 10 */ "nY = 2;",
+        /* 11 */ "Fim;",
+        /* 12 */ "nZ = 3;",
+    ].join("\n");
+
+    /* As linhas que continuam na tela, pelo editor de verdade */
+    const visiveis = (ed: vscode.TextEditor) =>
+        ed.visibleRanges.flatMap((r) =>
+            Array.from({ length: r.end.line - r.start.line + 1 }, (_, i) => r.start.line + i)
+        );
+
+    test("o VS Code recebe as faixas, e só os comentários como comentário", async () => {
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: fonte });
+        const faixas = await vscode.commands.executeCommand<vscode.FoldingRange[]>(
+            "vscode.executeFoldingRangeProvider",
+            doc.uri
+        );
+        assert.deepStrictEqual(
+            faixas.map((f) => [f.start, f.end, f.kind]),
+            [
+                [0, 1, vscode.FoldingRangeKind.Comment],
+                [2, 3, undefined],
+                [4, 8, undefined],
+                [6, 7, undefined],
+                [9, 10, undefined],
+            ]
+        );
+    });
+
+    test("dobrar tudo deixa visíveis os cabeçalhos, o Senao e o Fim", async () => {
+        const ed = await abrir(fonte);
+        await esperar(500); // * As faixas são pedidas com atraso
+        await vscode.commands.executeCommand("editor.foldAll");
+        await esperar(300);
+        assert.deepStrictEqual(visiveis(ed), [0, 2, 4, 9, 11, 12]);
+
+        await vscode.commands.executeCommand("editor.unfoldAll");
+        await esperar(300);
+        assert.strictEqual(visiveis(ed).length, 13);
+    });
+
+    test("dobrar só os comentários", async () => {
+        const ed = await abrir(fonte);
+        await esperar(500);
+        await vscode.commands.executeCommand("editor.foldAllBlockComments");
+        await esperar(300);
+        assert.deepStrictEqual(visiveis(ed), [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    });
+});

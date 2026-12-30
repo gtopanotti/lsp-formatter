@@ -472,7 +472,7 @@ class Analisador {
         }
         const fecha = this.fecha_bloco() ? this.avancar() : undefined;
         if (!fecha) this.erro(`"${abre.texto}" sem fechar`, abre);
-        return no("campos", [...filhos, fecha], { variaveis });
+        return no("campos", [...filhos, fecha], { variaveis, fecha });
     }
 
     /* Nome de variável, função ou rótulo. Depois de "." vale também palavra reservada

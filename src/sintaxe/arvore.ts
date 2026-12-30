@@ -150,6 +150,7 @@ export interface Dimensao extends Base {
 export interface Campos extends Base {
     tipo: "campos";
     variaveis: Variavel[];
+    fecha?: Token;
 }
 
 /* "Funcao X(Numero nA, Numero End nB)" */
