@@ -17,7 +17,7 @@ import {
     primeiro_token,
 } from "./arvore";
 import { conferir_texto } from "./conferir";
-import { colunas, nivel_a_mais } from "./margem";
+import { alinhar_barras, colunas, nivel_a_mais } from "./margem";
 import { Espaco, Token, e_comentario, ler_tokens, reservada_legivel } from "./tokens";
 
 /* Escreve o código formatado a partir da árvore, sem alterá-la. O que muda em relação ao original é
@@ -55,8 +55,6 @@ interface Lista {
     /* O último item foi um "Definir", sem comentário depois */
     depois_de_definir: boolean;
 }
-
-const LARGURA_MINIMA = 100;
 
 function nova_lista(nivel: number): Lista {
     return { nivel, vazia: true, colada: false, depois_de_definir: false };
@@ -521,16 +519,7 @@ class Impressor {
                 (i ? em_espacos(indentacao) : indentacao) + conteudo + (i < ultima ? em_espacos(sobra) : sobra)
             );
         });
-        return tok.texto[0] + this.alinhar(lidas).join(this.opcoes.eol) + tok.texto[0];
-    }
-
-    /* Completa as linhas até a mesma largura, um múltiplo da tabulação, e põe a "\" em todas menos na última */
-    private alinhar(linhas: string[]): string[] {
-        if (linhas.length < 2) return linhas;
-        const { tamanho_tab } = this.opcoes;
-        const maior = linhas.reduce((n, linha) => Math.max(n, linha.length), LARGURA_MINIMA);
-        const largura = Math.ceil(maior / tamanho_tab) * tamanho_tab;
-        return linhas.map((linha, i) => (i < linhas.length - 1 ? linha.padEnd(largura) + "\\" : linha));
+        return tok.texto[0] + alinhar_barras(lidas, this.opcoes.tamanho_tab).join(this.opcoes.eol) + tok.texto[0];
     }
 
     /* O SQL de um cursor, ExecSql ou ExecSqlEx. "antes" é o tamanho do que vem antes do espaço ou do "("
@@ -553,7 +542,7 @@ class Impressor {
             const indentacao = linha.slice(0, linha.length - texto.length);
             return (margem + indentacao.replace(/\t/g, " ".repeat(tamanho_tab)) + texto).trimEnd();
         });
-        const texto = this.alinhar(linhas).join(this.opcoes.eol).slice(margem.length);
+        const texto = alinhar_barras(linhas, tamanho_tab).join(this.opcoes.eol).slice(margem.length);
         const pronto = tok.texto[0] + texto + tok.texto[0];
         // * Se o SQL saiu diferente, fica o que o usuário escreveu
         return conferir_texto(tok, ler_tokens(pronto)[0], true) ? pronto : undefined;

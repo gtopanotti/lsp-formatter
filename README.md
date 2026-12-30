@@ -35,6 +35,20 @@ Depois do **ponto**, a lista é a do objeto:
 - **tabela**: os campos do `Definir Tabela`;
 - **serviço** (`interno...`) e o que não tem `Definir` no arquivo: o que já foi usado com aquele nome. Entra também no cursor com `SELECT *`.
 
+No começo de um comando, a lista traz também **trechos prontos** (snippets). `Tab` passa para o próximo campo, e o nome digitado no primeiro se repete em todos os lugares:
+
+| Digite | Opção da lista | O que entra |
+| --- | --- | --- |
+| `cursor` | Cursor com Achou | `Definir Cursor`, `SQL`, `AbrirCursor()`, `Se(Cur_X.Achou)` e `FecharCursor()` |
+| `cursor` | Cursor com laço | o mesmo, com `Enquanto(Cur_X.Achou)` e `Proximo()` |
+| `func` | Funcao com Definir e contrato | `Definir Funcao`, os comentários de entrada e retorno e o corpo com `Inicio` e `Fim` |
+| `execsqlex` | ExecSqlEx com teste do erro | `ExecSqlEx(..., nRetSql, aRetSql)` e a mensagem, se der erro |
+| `transacao` | Transacao com ExecSqlEx | o mesmo, entre `IniciarTransacao()` e `FinalizarTransacao()`, com `DesfazerTransacao()` no erro |
+| `mensagem` | Mensagem de erro | `Mensagem(Erro, aMsg);` |
+| `sql_criar` | SQL_Criar com laço | do `SQL_Criar` ao `SQL_Destruir`, para SQL montado na regra |
+
+Ficam depois das palavras com o mesmo começo: `func` e `Enter` continua escrevendo só `Funcao`. Entram já formatados e na indentação da linha. Quando o trecho usa uma variável que ainda precisa de `Definir`, a descrição ao lado da lista avisa. Para não vê-los, desligue `editor.suggest.showSnippets`.
+
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
 **Formatar Seleção** (`Ctrl`+`K` `Ctrl`+`F`) formata só os comandos que a seleção toca e não mexe em mais nada, nem quando há erro de sintaxe em outro ponto do arquivo. Se a seleção pega um pedaço de um `Se`, vai o `Se` inteiro; dentro de um bloco, só os comandos selecionados. O resultado fica na indentação dos comandos em volta. **Formatar a Função Atual**, no menu do botão direito e na paleta de comandos, faz o mesmo com a função em que o cursor está.

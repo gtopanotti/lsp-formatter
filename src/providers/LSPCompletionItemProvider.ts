@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import { e_lsp } from "../arquivos";
 import { escrever_assinatura } from "../sintaxe/funcoes";
+import { nivel_a_mais } from "../sintaxe/margem";
 import { Nativa } from "../sintaxe/nativas";
+import { Indentacao, Snippet, expandir_snippet, montar_snippet } from "../sintaxe/snippets";
 import { Sugestao, listar_palavras, listar_sugestoes } from "../sintaxe/sugestoes";
 import { observacoes } from "./documentacao";
 
@@ -23,6 +25,8 @@ const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
 /* Para o que casa igualmente bem com o que foi digitado: variáveis, funções, nativas e o resto */
 const ORDEM: Partial<Record<Sugestao["tipo"], string>> = { funcao: "2", reservada: "4", palavra: "5" };
 const ORDEM_DAS_NATIVAS = "3";
+/* Por último: quem digita "func" e aperta Enter quer a palavra "Funcao" */
+const ORDEM_DOS_SNIPPETS = "6";
 
 /* Os membros já vêm na ordem em que devem aparecer. O método sem parâmetros entra com o "()". */
 function item_de_membro({ tipo, nome, detalhe }: Sugestao, ordem: number, tem_parenteses: boolean) {
@@ -42,8 +46,33 @@ class ItemDeNativa extends vscode.CompletionItem {
     }
 }
 
+function item_de_snippet(snippet: Snippet, indentacao: Indentacao) {
+    const item = new vscode.CompletionItem(snippet.rotulo, vscode.CompletionItemKind.Snippet);
+    const montado = montar_snippet(snippet, indentacao);
+    item.insertText = new vscode.SnippetString(montado);
+    // * Já vem indentado. O VS Code trocaria por tabulações os espaços que alinham o SQL.
+    item.keepWhitespace = true;
+    item.filterText = snippet.nome;
+    item.sortText = ORDEM_DOS_SNIPPETS;
+    item.documentation = new vscode.MarkdownString(
+        snippet.falta_definir && `Precisa de \`Definir Alfa ${snippet.falta_definir};\` no começo da regra.`
+    ).appendCodeblock(expandir_snippet(montado).replace(/ +\\$/gm, " \\"), "lsp");
+    return item;
+}
+
+/* A indentação da linha em que se digita. Um nível a mais segue o que já está nela e, sem nada, o editor. */
+function ler_indentacao(document: vscode.TextDocument, position: vscode.Position): Indentacao {
+    const [margem] = /^[ \t]*/.exec(document.lineAt(position).text.slice(0, position.character))!;
+    const opcoes = vscode.window.visibleTextEditors.find((e) => e.document === document)?.options;
+    const tamanho_tab = Number(opcoes?.tabSize) || 4;
+    const com_espacos = " ".repeat(tamanho_tab);
+    const do_editor = opcoes?.insertSpaces === false ? "\t" : com_espacos;
+    return { margem, nivel: margem ? nivel_a_mais(margem, tamanho_tab) : do_editor, tamanho_tab };
+}
+
 /* Autocomplete das nativas e dos nomes do arquivo. No SQL, só depois do ":", com as variáveis; depois do "."
- * de um cursor, de uma lista, de uma tabela ou de um serviço, os membros dele. */
+ * de um cursor, de uma lista, de uma tabela ou de um serviço, os membros dele. Os snippets vêm daqui, e não do
+ * "contributes.snippets", que os mostraria também em comentário, em texto e depois do ".". */
 export class LSPCompletionItemProvider implements vscode.CompletionItemProvider {
     private readonly nativas = new Map<Nativa, ItemDeNativa>();
     /* As palavras dos outros documentos, enquanto eles não mudam */
@@ -72,8 +101,10 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
                 item.sortText = ORDEM[s.tipo] ?? "1";
                 return item;
             });
+        const indentacao = ler_indentacao(document, position);
+        const snippets = sugestoes.snippets.map((s) => item_de_snippet(s, indentacao));
         return new vscode.CompletionList(
-            [...itens, ...sugestoes.nativas.map((n) => this.item_da_nativa(n))],
+            [...itens, ...sugestoes.nativas.map((n) => this.item_da_nativa(n)), ...snippets],
             sugestoes.incompletas
         );
     }

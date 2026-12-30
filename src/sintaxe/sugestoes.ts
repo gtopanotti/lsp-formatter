@@ -7,6 +7,7 @@ import { Nativa, listar_nativas } from "./nativas";
 import { COMECO_DE_VARIAVEL_NO_SQL, Ocorrencia, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
 import { localizar } from "./posicao";
 import { TipoSimbolo, dimensoes_legiveis, tipo_do_simbolo } from "./simbolos";
+import { SNIPPETS, Snippet } from "./snippets";
 import { RESERVADAS, TIPOS_DE_VARIAVEL, Token, ler_tokens, reservada_legivel } from "./tokens";
 
 export interface Sugestao {
@@ -21,6 +22,8 @@ export interface Sugestoes {
     itens: Sugestao[];
     /* À parte, porque são sempre as mesmas: quem mostra pode guardar os itens prontos */
     nativas: Nativa[];
+    /* Só os que cabem ali: nenhum no meio de um comando */
+    snippets: Snippet[];
     /* Pedir de novo na próxima letra: a palavra pode virar uma reservada, e aí não há sugestão */
     incompletas: boolean;
 }
@@ -28,11 +31,14 @@ export interface Sugestoes {
 /* O que cabe na posição do cursor */
 type Contexto =
     | { tipo: "nada" }
-    | { tipo: "codigo" }
+    | { tipo: "codigo"; cabem: ComandosQueCabem }
     | { tipo: "variavel_no_sql" }
     | { tipo: "rotulo" }
     /* Depois de "objeto.". "numa_expressao": o valor dele vai ser lido, como em "nX = Cur_X." */
     | { tipo: "membro"; objeto: Objeto; numa_expressao: boolean };
+
+/* Quantos comandos cabem no lugar da palavra que está sendo digitada: "um" é o corpo de um "Se" sem chaves */
+type ComandosQueCabem = "nenhum" | "um" | "varios";
 
 /* As sugestões para o cursor, ou undefined se ali não cabe nenhuma: o VS Code mostra então as palavras do
  * texto, como sem a extensão. "palavras_de_fora" são as dos outros documentos abertos. */
@@ -49,7 +55,7 @@ export function listar_sugestoes(
     const arvore = analisar(texto);
     if (contexto.tipo === "membro") {
         const itens = ordenar_membros(listar_membros(texto, arvore, contexto.objeto, offset), contexto.numa_expressao);
-        return itens.length ? { itens, nativas: [], incompletas: false } : undefined;
+        return itens.length ? { itens, nativas: [], snippets: [], incompletas: false } : undefined;
     }
 
     // * O nome que está sendo digitado não é uma ocorrência: é o que se quer completar
@@ -58,17 +64,22 @@ export function listar_sugestoes(
     if (contexto.tipo === "rotulo") {
         const rotulos = ocorrencias.filter((o) => o.especie === "rotulo" && o.papel === "declaracao");
         const itens = rotulos.map((o) => sugestao("rotulo", texto.slice(o.inicio, o.fim)));
-        return { itens: sem_repetir(itens), nativas: [], incompletas: false };
+        return { itens: sem_repetir(itens), nativas: [], snippets: [], incompletas: false };
     }
 
     const variaveis = listar_variaveis(texto, arvore, ocorrencias, offset);
     if (contexto.tipo === "variavel_no_sql") {
         const itens = variaveis.visiveis.filter((v) => v.tipo === "variavel" || v.tipo === "constante");
-        return { itens, nativas: [], incompletas: false };
+        return { itens, nativas: [], snippets: [], incompletas: false };
     }
 
-    // * Palavra já inteira: com uma sugestão na tela, o Enter depois do "Inicio" não quebraria a linha
-    if (RESERVADAS.has(prefixo)) return undefined;
+    const snippets = snippets_que_cabem(contexto.cabem, () => funcao_do_cursor(arvore, offset) !== undefined);
+    // * Palavra já inteira: com uma sugestão na tela, o Enter depois do "Inicio" não quebraria a linha. Nenhum comando
+    // * começa com "Cursor": quem escreve isso ali quer o snippet.
+    if (RESERVADAS.has(prefixo)) {
+        const com_o_nome = TIPOS_DE_VARIAVEL.has(prefixo) ? snippets.filter((s) => s.nome.toLowerCase() === prefixo) : [];
+        return com_o_nome.length ? { itens: [], nativas: [], snippets: com_o_nome, incompletas: true } : undefined;
+    }
     const reservadas = [...RESERVADAS];
     const itens = sem_repetir([
         ...variaveis.visiveis,
@@ -83,6 +94,7 @@ export function listar_sugestoes(
     return {
         itens: [...itens, ...sem_repetir(palavras.map((p) => sugestao("palavra", p)))],
         nativas,
+        snippets,
         incompletas: reservadas.some((r) => r.startsWith(prefixo)),
     };
 }
@@ -140,7 +152,51 @@ function ler_contexto(texto: string, tokens: Token[], offset: number): Contexto 
     if (mesma_linha && e_nome_novo(tokens, i)) return { tipo: "nada" };
     if (mesma_linha && anterior.valor === "vapara") return { tipo: "rotulo" };
     if (achar_chamada(tokens, offset)?.declaracao) return { tipo: "nada" };
-    return { tipo: "codigo" };
+    return { tipo: "codigo", cabem: acaba_a_linha(texto, tokens, offset) ? comandos_que_cabem(tokens, i) : "nenhum" };
+}
+
+/* Depois do cursor não há mais nada na linha, a não ser um comentário ou o fim do bloco. Com o resto de um comando ali,
+ * o snippet ficaria colado nele. */
+function acaba_a_linha(texto: string, tokens: Token[], offset: number): boolean {
+    const seguinte = tokens.find((t) => t.fim > offset || t.tipo === "fim_texto")!;
+    if (seguinte.tipo === "fim_texto" || texto.slice(offset, seguinte.inicio).includes("\n")) return true;
+    return seguinte.inicio >= offset && (seguinte.valor === "}" || seguinte.valor === "fim");
+}
+
+/* Pelo que vem antes: "i" é o último token antes da palavra */
+function comandos_que_cabem(tokens: Token[], i: number): ComandosQueCabem {
+    const anterior: Token | undefined = tokens[i];
+    if (!anterior || ["{", "}", "inicio", "fim", ":"].includes(anterior.valor)) return "varios";
+    if (anterior.valor === "senao") return "um";
+    if (anterior.valor === ";") return e_do_para(tokens, i) ? "nenhum" : "varios";
+    // * O ")" de "Se (nX = 1)", e não o de uma chamada
+    const cabecalho = anterior.valor === ")" ? tokens[abre_parentese(tokens, i - 1) - 1]?.valor : undefined;
+    return cabecalho === "se" || cabecalho === "enquanto" || cabecalho === "para" ? "um" : "nenhum";
+}
+
+/* O ";" separa as partes de um "Para (nX = 1; nX < 5; nX++)" */
+function e_do_para(tokens: Token[], i: number): boolean {
+    return tokens[abre_parentese(tokens, i) - 1]?.valor === "para";
+}
+
+/* O "(" que está aberto no token "i", dentro do mesmo bloco, ou -1 */
+function abre_parentese(tokens: Token[], i: number): number {
+    for (let fechados = 0; i >= 0; i--) {
+        const { valor } = tokens[i];
+        if (["{", "}", "inicio", "fim"].includes(valor)) return -1;
+        if (valor === ")") fechados++;
+        if (valor !== "(") continue;
+        if (!fechados) return i;
+        fechados--;
+    }
+    return -1;
+}
+
+function snippets_que_cabem(cabem: ComandosQueCabem, dentro_de_funcao: () => boolean): Snippet[] {
+    if (cabem === "nenhum") return [];
+    if (cabem === "um") return SNIPPETS.filter((s) => s.onde === "comando");
+    const de_arquivo = !dentro_de_funcao();
+    return SNIPPETS.filter((s) => s.onde !== "arquivo" || de_arquivo);
 }
 
 /* O nome não começa um comando: vem depois de "=", de outro operador, de "(" ou de "," */

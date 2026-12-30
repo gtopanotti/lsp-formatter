@@ -91,6 +91,56 @@ suite("Autocomplete", () => {
         assert.strictEqual(sugerir("Inici_|")?.incompletas, false);
     });
 
+    test("snippets: só onde começa um comando e a linha acaba ali", () => {
+        const TODOS = ["Cursor", "Cursor", "Funcao", "ExecSqlEx", "Transacao", "Mensagem", "SQL_Criar"];
+        const SEM_FUNCAO = TODOS.filter((nome) => nome !== "Funcao");
+        const snippets = (fonte: string) => sugerir(fonte)?.snippets.map((s) => s.nome);
+        for (const fonte of [
+            "|",
+            "x|",
+            "nX = 1;\nx|\nnX = 2;",
+            "Se (nX = 1) { x| }",
+            "Se (nX = 1)\nInicio\n  |\nFim;",
+            "FimRegra:\n|",
+            "x| @ nota @",
+            "Funcao Um(); { }\nx|",
+            "Mostrar(1, 2;\nx|",
+        ])
+            assert.deepStrictEqual(snippets(fonte), TODOS, fonte);
+        for (const fonte of ["Funcao Um(); { x| }", "Funcao Um();\nInicio\n  Se (nX = 1) {\n    |\n"])
+            assert.deepStrictEqual(snippets(fonte), SEM_FUNCAO, fonte);
+        for (const fonte of ["Se (nX = 1) x|", "Se ((nX = 1) E (nY = 2))\n  |", "Se (nX = 1) nX = 2; Senao x|", "Enquanto (nX < 5) |"])
+            assert.deepStrictEqual(snippets(fonte), ["Mensagem"], fonte);
+        for (const fonte of [
+            "nX = x|",
+            "Se (x|",
+            "Para (nX = 1; x|",
+            "Para (nX = 1; nX < Total(2); x|)",
+            "Mostrar(1) x|",
+            "nX = 1 + (2) |",
+            "x| = 1;",
+            "|nX = 1;",
+            "Mensage|m",
+            "Mensagem|(Erro, aMsg);",
+        ])
+            assert.deepStrictEqual(snippets(fonte), [], fonte);
+    });
+
+    test("snippets: nada depois do ponto, em comentário, em texto e onde o nome está sendo criado", () => {
+        for (const fonte of ["Cur_X.|", "@ x|", "/* x| */", 'aX = "x|";', "Definir |", "Definir Cursor c|", "Funcao F|"])
+            assert.ok(!sugerir(fonte)?.snippets.length, fonte);
+        for (const fonte of ["Definir Lista lX;\nlX.|", 'Cur_X.SQL "SELECT A FROM T WHERE B = :|";', "VaPara |"])
+            assert.deepStrictEqual(sugerir(fonte)?.snippets, [], fonte);
+    });
+
+    test("snippets: a palavra reservada inteira não traz nenhum, menos \"cursor\", que não começa um comando", () => {
+        for (const palavra of ["Se|", "Definir|", "Funcao|", "para|", "Fim|", "alfa|"])
+            assert.strictEqual(sugerir(palavra), undefined, palavra);
+        const { itens, nativas, snippets } = sugerir("cursor|")!;
+        assert.deepStrictEqual([itens.length, nativas.length, snippets.map((s) => s.nome)], [0, 0, ["Cursor", "Cursor"]]);
+        assert.strictEqual(sugerir("nX = cursor|"), undefined);
+    });
+
     test("depois de VaPara, os rótulos", () => {
         assert.deepStrictEqual(nomes("FimRegra:\nVaPara |"), ["FimRegra"]);
     });
