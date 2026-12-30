@@ -33,6 +33,10 @@ Depois do **ponto**, a lista é a do objeto:
 
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
+**Formatar Seleção** (`Ctrl`+`K` `Ctrl`+`F`) formata só os comandos que a seleção toca e não mexe em mais nada, nem quando há erro de sintaxe em outro ponto do arquivo. Se a seleção pega um pedaço de um `Se`, vai o `Se` inteiro; dentro de um bloco, só os comandos selecionados. O resultado fica na indentação dos comandos em volta. **Formatar a Função Atual**, no menu do botão direito e na paleta de comandos, faz o mesmo com a função em que o cursor está.
+
+As opções do VS Code de formatar ao colar (`editor.formatOnPaste`) e só as linhas modificadas (`editor.formatOnSaveMode`) também funcionam. Nelas, só mudam as linhas coladas ou modificadas e as que completam um comando, como o resto de um SQL. Quando não dá, como ao colar um trecho incompleto, o texto fica como está e a barra de status mostra o motivo.
+
 Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"` nas configurações do VS Code (o padrão continua `"atual"`). O resultado é quase sempre o mesmo, mas ele formata também código que o atual recusa, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada.
 
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.

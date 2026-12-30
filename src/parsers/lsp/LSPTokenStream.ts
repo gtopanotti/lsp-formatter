@@ -237,9 +237,10 @@ export class LSPTokenStream {
 
         let tok = this.peek();
 
-        while (!this.input.eof() && tok.type == "empty") {
-            tok = this.next();
-            if (this.input.eof()) tok = null;
+        // * O último token do texto também conta: ";" depois de um espaço, no fim
+        while (tok && tok.type == "empty") {
+            this.next();
+            tok = this.peek();
         }
 
         this.input.col = col;

@@ -25,6 +25,7 @@ import {
     AstVarDot,
     AstVarType,
 } from "./Types";
+import { colunas, nivel_a_mais } from "../../sintaxe/margem";
 
 class CurrentProg {
     prog: any[] = [];
@@ -49,6 +50,7 @@ var root_prog = true;
 var eol_char: "\n" | "\r\n";
 var next_sql_spaces = 0;
 var global_tabsize = 0;
+var margem = "";
 var quebra_pendente = false;
 
 function get_delimitadores(delimitador: string): { ini: string; fim: string } {
@@ -106,7 +108,7 @@ function get_tab(
     ast: Ast = undefined,
     current_prog: CurrentProg | undefined = undefined
 ) {
-    return "\t".repeat(tab_level);
+    return margem + nivel_a_mais(margem, global_tabsize).repeat(tab_level);
 }
 
 function check_senao_se(ast: Ast, current_prog: CurrentProg | undefined) {
@@ -350,7 +352,7 @@ function unp_str(ast: AstVal) {
     let conteudo = ast.value;
     let command_length = 0;
     if (ast?.sql) {
-        command_length = next_sql_spaces;
+        command_length = next_sql_spaces + colunas(margem, global_tabsize);
         next_sql_spaces = 0;
     }
     conteudo = unp_str_multiline(conteudo, ast?.sql, command_length);
@@ -495,24 +497,17 @@ function unparse_ast(ast: Ast, current_prog: CurrentProg | undefined): string {
     else throw new Error(" (" + ast.type + ")");
 }
 
-export function unparse_global(ast: Ast, eol: "\n" | "\r\n", tabsize) {
+export function unparse_global(ast: Ast, eol: "\n" | "\r\n", tabsize, margem_do_trecho = "") {
     tab_level = 0;
     breakline_count = 0;
     root_prog = true;
     eol_char = eol;
     next_sql_spaces = 0;
     global_tabsize = tabsize;
+    margem = margem_do_trecho;
     quebra_pendente = false;
 
     let retorno = unparse(ast, new CurrentProg(undefined));
 
-    while (
-        retorno.startsWith("\r\n") ||
-        retorno[0] == "\n" ||
-        retorno[0] == " "
-    ) {
-        if (retorno.startsWith("\r\n")) retorno = retorno.substring(2);
-        else retorno = retorno.substring(1);
-    }
-    return retorno;
+    return margem + retorno.trimStart();
 }

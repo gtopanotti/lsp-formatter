@@ -35,6 +35,23 @@
                 "path": "./syntaxes/lsp.tmLanguage.json"
             }
         ],
+        "commands": [
+            {
+                "command": "lsp.formatarFuncao",
+                "category": "LSP",
+                "title": "Formatar a Função Atual",
+                "enablement": "editorLangId == lsp && !editorReadonly"
+            }
+        ],
+        "menus": {
+            "editor/context": [
+                {
+                    "command": "lsp.formatarFuncao",
+                    "when": "editorLangId == lsp",
+                    "group": "1_modification@2"
+                }
+            ]
+        },
         "configuration": {
             "title": "LSP - Linguagem Senior",
             "properties": {
@@ -50,7 +67,7 @@
                     ],
                     "default": "atual",
                     "scope": "resource",
-                    "description": "Formatador usado em \"Formatar Documento\"."
+                    "description": "Formatador usado em \"Formatar Documento\", \"Formatar Seleção\" e \"Formatar a Função Atual\"."
                 },
                 "lsp.avisos.comentarioSemFechar": {
                     "type": "boolean",

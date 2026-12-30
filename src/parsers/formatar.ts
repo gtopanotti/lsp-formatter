@@ -17,30 +17,32 @@ export interface Formatado {
     casados: CaracterCasado[];
 }
 
+/* "margem" é o espaço antes de todas as linhas, quando o original é um trecho do documento */
 export function formatar(
     formatador: Formatador,
     original: string,
     eol: "\n" | "\r\n",
-    tamanho_tab: number
+    tamanho_tab: number,
+    margem = ""
 ): Formatado {
     return formatador === "novo"
-        ? formatar_novo(original, eol, tamanho_tab)
-        : formatar_atual(original, eol, tamanho_tab);
+        ? formatar_novo(original, eol, tamanho_tab, margem)
+        : formatar_atual(original, eol, tamanho_tab, margem);
 }
 
-function formatar_atual(original: string, eol: "\n" | "\r\n", tamanho_tab: number): Formatado {
-    const texto = unparse_global(new LSPParser(original).parse_toplevel(), eol, tamanho_tab);
+function formatar_atual(original: string, eol: "\n" | "\r\n", tamanho_tab: number, margem: string): Formatado {
+    const texto = unparse_global(new LSPParser(original).parse_toplevel(), eol, tamanho_tab, margem);
     return { texto, casados: conferir_divergencias(original, texto) };
 }
 
-function formatar_novo(original: string, eol: "\n" | "\r\n", tamanho_tab: number): Formatado {
+function formatar_novo(original: string, eol: "\n" | "\r\n", tamanho_tab: number, margem: string): Formatado {
     const { programa, erros } = analisar(original);
     if (erros.length) {
         const linhas = original.slice(0, erros[0].inicio).split("\n");
         const local = `(${linhas.length}:${linhas[linhas.length - 1].length + 1})`;
         throw new Error(`${erros[0].mensagem} ${local}`);
     }
-    const texto = imprimir(programa, { eol, tamanho_tab, formatar_sql });
+    const texto = imprimir(programa, { eol, tamanho_tab, formatar_sql, margem });
     return { texto, casados: conferir_tokens(original, texto) };
 }
 

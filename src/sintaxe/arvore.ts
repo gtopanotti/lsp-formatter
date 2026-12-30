@@ -283,6 +283,12 @@ export function e_no(elemento: Elemento): elemento is No {
     return "filhos" in elemento;
 }
 
+export function primeiro_token(no: No): Token {
+    let e: Elemento = no;
+    while (e_no(e)) e = e.filhos[0];
+    return e;
+}
+
 /* Passa por todos os nós e tokens, na ordem do texto. Se "visita" devolver false, não entra nos
  * filhos daquele nó. Sem recursão, para uma soma de milhares de parcelas não estourar a pilha. */
 export function percorrer(raiz: No, visita: (elemento: Elemento) => boolean | void) {

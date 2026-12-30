@@ -14,9 +14,11 @@ import {
     Variavel,
     e_no,
     percorrer,
+    primeiro_token,
 } from "./arvore";
 import { conferir_texto } from "./conferir";
-import { Espaco, Token, ler_tokens, reservada_legivel } from "./tokens";
+import { colunas, nivel_a_mais } from "./margem";
+import { Espaco, Token, e_comentario, ler_tokens, reservada_legivel } from "./tokens";
 
 /* Escreve o código formatado a partir da árvore, sem alterá-la. O que muda em relação ao original é
  * só isto, e o conferir.ts confere:
@@ -33,6 +35,8 @@ export interface OpcoesDeImpressao {
     /* Recebe o SQL sem as aspas e sem as "\" e devolve formatado, com "\n" entre as linhas e tabulação
      * na indentação, ou undefined para não mexer nele */
     formatar_sql?: (sql: string) => string | undefined;
+    /* O espaço antes de todas as linhas, quando o que se formata é um trecho do documento */
+    margem?: string;
 }
 
 export function imprimir(programa: Programa, opcoes: OpcoesDeImpressao): string {
@@ -54,16 +58,6 @@ const LARGURA_MINIMA = 100;
 
 function nova_lista(nivel: number): Lista {
     return { nivel, vazia: true, colada: false, depois_de_definir: false };
-}
-
-function e_comentario(espaco: Espaco): boolean {
-    return espaco.tipo !== "espaco";
-}
-
-function primeiro_token(no: No): Token {
-    let e: Elemento = no;
-    while (e_no(e)) e = e.filhos[0];
-    return e;
 }
 
 /* O comando sem os outros comandos que ele contém. Num bloco, sobram os delimitadores. */
@@ -101,7 +95,13 @@ class Impressor {
      * sempre fala da linha em que está */
     private mantem_linhas = false;
 
-    constructor(private readonly opcoes: OpcoesDeImpressao) {}
+    private readonly margem: string;
+    private readonly indentacao: string;
+
+    constructor(private readonly opcoes: OpcoesDeImpressao) {
+        this.margem = opcoes.margem ?? "";
+        this.indentacao = nivel_a_mais(this.margem, opcoes.tamanho_tab);
+    }
 
     programa(programa: Programa): string {
         const lista = nova_lista(0);
@@ -115,8 +115,8 @@ class Impressor {
 
     private quebra(nivel: number, linhas = 1): string {
         // * O arquivo não começa com linha em branco
-        if (!this.partes.length) return "";
-        return this.opcoes.eol.repeat(linhas) + "\t".repeat(nivel);
+        if (!this.partes.length) return this.margem;
+        return this.opcoes.eol.repeat(linhas) + this.margem + this.indentacao.repeat(nivel);
     }
 
     /* Os comentários que vêm antes de um comando ou de um fechamento de bloco. O que estava na mesma linha
@@ -545,7 +545,7 @@ class Impressor {
         const formatado = formatar_sql?.(conteudo);
         if (formatado === undefined) return undefined;
 
-        const margem = " ".repeat(antes + 2 + this.nivel * tamanho_tab);
+        const margem = " ".repeat(antes + 2 + colunas(this.margem, tamanho_tab) + this.nivel * tamanho_tab);
         const linhas = formatado.split("\n").map((linha) => {
             const texto = linha.trimStart();
             const indentacao = linha.slice(0, linha.length - texto.length);

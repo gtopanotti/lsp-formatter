@@ -11,6 +11,10 @@ export interface Espaco {
     aberto?: true;
 }
 
+export function e_comentario(espaco: Espaco): boolean {
+    return espaco.tipo !== "espaco";
+}
+
 export type TipoToken =
     | "nome"
     | "reservada"
