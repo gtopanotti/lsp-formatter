@@ -124,7 +124,12 @@ suite("Formatador (F1)", () => {
 for (const formatador of ["atual", "novo"] as const)
     suite(`Formatador ${formatador}: cursores e edições (A3)`, () => {
         suiteSetup(() => usar_formatador(formatador));
-        suiteTeardown(() => usar_formatador());
+        suiteTeardown(async () => {
+            await usar_formatador();
+            // * Com o editor dividido e a janela sem foco, o editor ativo da extensão continua sendo o de uma das metades,
+            // * e os comandos dos testes seguintes agiriam nele
+            await vscode.commands.executeCommand("workbench.action.joinAllGroups");
+        });
 
         const pos = (l: number, c: number) => new vscode.Selection(l, c, l, c);
         const linhas = (ed: vscode.TextEditor) => ed.selections.map((s) => s.active.line);
