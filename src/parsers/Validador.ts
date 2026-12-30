@@ -1,35 +1,32 @@
 import { InputStream } from "./InputStream";
 
-export interface Position {
-    line: number;
-    character: number;
-}
+/* Offsets de um mesmo caractere não branco: [no original, no formatado] */
+export type CaracterCasado = [number, number];
 
 var parenteses = 0;
 var escaped = "";
 var escaped_line = 0;
-var parsed_position: Position = undefined;
+var casados: CaracterCasado[] = [];
 
-/* Confere divergencias, se tiver sucesso retorna a nova posição do cursor */
+/* Confere divergencias, se tiver sucesso retorna os caracteres casados entre os dois textos, em
+ * ordem. Ficam de fora os que só existem em um deles (";", parenteses e "\\" de string). */
 export function conferir_divergencias(
-    text,
-    formated,
-    ori_position: Position = undefined
-) {
+    text: string,
+    formated: string
+): CaracterCasado[] {
     let tori = new InputStream(text);
     let tprs = new InputStream(formated);
 
     parenteses = 0;
     escaped = "";
     escaped_line = 0;
-    parsed_position = undefined;
-    if (ori_position) parsed_position = { line: -1, character: -1 };
+    casados = [];
 
     tori.first_nom_empty();
     tprs.first_nom_empty();
 
     while (!tori.eof() && !tprs.eof()) {
-        validar_char(tori, tprs, ori_position);
+        validar_char(tori, tprs);
         tori.next_nom_empty();
         tprs.next_nom_empty();
 
@@ -42,19 +39,14 @@ export function conferir_divergencias(
         }
     }
 
-    validar_eof(tori, tprs, ori_position);
-    return parsed_position;
+    validar_eof(tori, tprs);
+    return casados;
 }
 
-function validar_char(
-    tori: InputStream,
-    tprs: InputStream,
-    ori_position: Position = undefined
-) {
+function validar_char(tori: InputStream, tprs: InputStream) {
     // * Comentário "@" acaba na mesma linha, fechado ou não
     if (escaped == "@" && tori.line != escaped_line) escaped = "";
 
-    tratar_selection(tori, tprs, ori_position);
     validar_parenteses(tori, tprs);
 
     if (
@@ -72,6 +64,8 @@ function validar_char(
             return erro(tori, tprs, "Divergencia");
         }
     }
+
+    if (!tori.eof()) casados.push([tori.pos, tprs.pos]);
 
     if (escaped == "@" && tori.peek() == "@") escaped = "";
     else if (escaped == "/*" && tori.peek() == "*" && tori.peek_plus() == "/")
@@ -131,11 +125,7 @@ function validar_parenteses(tori: InputStream, tprs: InputStream) {
     }
 }
 
-function validar_eof(
-    tori: InputStream,
-    tprs: InputStream,
-    ori_position: Position = undefined
-) {
+function validar_eof(tori: InputStream, tprs: InputStream) {
     if (tori.eof() != tprs.eof()) {
         /* Verifica se é o caso de um ponto e virgula no final */
         if (tprs.peek() == ";" && tori.eof()) {
@@ -143,28 +133,6 @@ function validar_eof(
             return validar_eof(tori, tprs);
         }
         erro(tori, tprs, "Um arquivo terminou antes do outro");
-    }
-    tratar_selection(tori, tprs, ori_position);
-}
-
-function tratar_selection(
-    tori: InputStream,
-    tprs: InputStream,
-    ori_position: Position = undefined
-) {
-    if (!ori_position) return;
-
-    /* Ainda não achou o inicio da seleção */
-    if (parsed_position.line == -1) {
-        if (
-            (tori.line == ori_position.line + 1 &&
-                tori.col >= ori_position.character) ||
-            tori.line > ori_position.line + 1 ||
-            tori.eof()
-        ) {
-            parsed_position.line = tprs.line - 1;
-            parsed_position.character = tprs.col;
-        }
     }
 }
 

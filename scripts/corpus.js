@@ -29,6 +29,7 @@ const TAB_SIZE = 4;
 const { LSPParser } = require(path.join(OUT, "lsp", "LSPParser"));
 const { unparse_global } = require(path.join(OUT, "lsp", "UnParser"));
 const { conferir_divergencias } = require(path.join(OUT, "Validador"));
+const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"));
 const { scan_functions } = require(path.join(OUT, "lsp", "FunctionScanner"));
 
 function args() {
@@ -80,8 +81,39 @@ function formatar(texto) {
     const eol = texto.includes("\r\n") ? "\r\n" : "\n";
     const ast = new LSPParser(texto).parse_toplevel();
     const saida = unparse_global(ast, eol, TAB_SIZE);
-    conferir_divergencias(texto, saida);
-    return saida;
+    const casados = conferir_divergencias(texto, saida);
+    const edicoes = gerar_edicoes(texto, saida, casados);
+    conferir_edicoes(texto, saida, edicoes);
+    conferir_cursores(texto, saida, edicoes, casados);
+    return { saida, edicoes };
+}
+
+/* As edições têm de reproduzir a saída e só podem mexer em espaço, maiúscula, ";", parênteses e
+ * "\" de string: tirando isso, o trecho trocado é igual ao que entra no lugar. */
+function conferir_edicoes(texto, saida, edicoes) {
+    const essencial = (t) => t.replace(/[\s;()\\]/g, "").toUpperCase();
+    let resultado = "", pos = 0;
+    for (const e of edicoes) {
+        const trocado = texto.slice(e.inicio, e.fim);
+        if (e.inicio < pos || e.fim < e.inicio) throw new Error("Edições sobrepostas ou fora de ordem");
+        if (trocado === e.texto) throw new Error("Edição que não muda nada");
+        if (essencial(trocado) !== essencial(e.texto)) throw new Error("Edição mexe em mais do que devia");
+        for (const p of [e.inicio, e.fim])
+            if (texto[p - 1] == "\r" && texto[p] == "\n") throw new Error("Edição corta um CRLF ao meio");
+        resultado += texto.slice(pos, e.inicio) + e.texto;
+        pos = e.fim;
+    }
+    if (resultado + texto.slice(pos) !== saida) throw new Error("As edições não reproduzem a saída formatada");
+}
+
+/* O cursor antes de um caractere tem de continuar antes dele (amostra de 50 por arquivo) */
+function conferir_cursores(texto, saida, edicoes, casados) {
+    const passo = Math.ceil(casados.length / 50);
+    for (let i = 0; i < casados.length; i += passo) {
+        const [ori, fmt] = casados[i];
+        if (mover_offset(edicoes, ori) !== fmt)
+            throw new Error("Cursor sai do lugar ao formatar");
+    }
 }
 
 /* "Esperando ponto e virgula (12:5)" -> ["Esperando ponto e virgula", "12:5"] */
@@ -100,11 +132,13 @@ function processar(arquivo, base) {
 
     const t0 = Date.now();
     try {
-        r.saida = formatar(texto);
+        const { saida, edicoes } = formatar(texto);
+        r.saida = saida;
+        r.edicoes = edicoes.length;
         r.formata = "ok";
         r.hash = hash(r.saida);
         try {
-            r.idempotente = formatar(r.saida) === r.saida;
+            r.idempotente = formatar(r.saida).saida === r.saida;
         } catch (e) {
             r.idempotente = false;
             r.erro_2a = separar_erro(e.message)[0];
@@ -135,6 +169,11 @@ function resumo(res) {
     console.log(`Formata:  ${ok.length} (${pct(ok.length)})`);
     console.log(`Erro:     ${res.length - ok.length} (${pct(res.length - ok.length)})`);
     console.log(`Formatar de novo muda o texto: ${nao_idem.length}`);
+    const n_edicoes = ok.map((r) => r.edicoes).sort((a, b) => a - b);
+    console.log(
+        `Edições por arquivo: mediana ${n_edicoes[n_edicoes.length >> 1] || 0}, ` +
+            `máximo ${n_edicoes[n_edicoes.length - 1] || 0}, já formatados ${n_edicoes.filter((n) => !n).length}`
+    );
     console.log(`Funções na estrutura: ${res.reduce((s, r) => s + r.funcoes.length, 0)}`);
     const lentos = res.filter((r) => r.ms > 1000);
     if (lentos.length) console.log(`Mais de 1 s: ${lentos.map((r) => r.arquivo).join(", ")}`);

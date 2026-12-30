@@ -117,6 +117,68 @@ suite("Formatador (F1)", () => {
     });
 });
 
+suite("Formatador: cursores e edições (A3)", () => {
+    const pos = (l: number, c: number) => new vscode.Selection(l, c, l, c);
+    const linhas = (ed: vscode.TextEditor) => ed.selections.map((s) => s.active.line);
+
+    async function abrirEm(doc: vscode.TextDocument, viewColumn: vscode.ViewColumn) {
+        const editor = await vscode.window.showTextDocument(doc, { viewColumn, preview: false });
+        editor.options = { insertSpaces: false, tabSize: 4 };
+        return editor;
+    }
+
+    /* Pelo comando do editor, e não pelo provider: quem mexe nos cursores é o VS Code ao aplicar */
+    async function formatarEditor() {
+        await esperar(200);
+        await vscode.commands.executeCommand("editor.action.formatDocument");
+        await esperar(200);
+    }
+
+    test("não mexe em documento já formatado e, no resto, só na linha que mudou", async () => {
+        const editar = async (content: string) => {
+            const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+            const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+                "vscode.executeFormatDocumentProvider",
+                doc.uri,
+                { tabSize: 4, insertSpaces: false }
+            );
+            return (edits || []).map((e) => [e.range.start.line, e.range.end.line, e.newText]);
+        };
+        assert.deepStrictEqual(await editar("nA = 1;\nnB = 2;\nnC = 3;"), []);
+        assert.deepStrictEqual(await editar("nA = 1;\nnB= 2;\nnC = 3;"), [[1, 1, " "]]);
+    });
+
+    test("mantém todos os cursores, a seleção e a outra metade do editor dividido", async () => {
+        const content = "nX=1;\nSe(nX=1){nY=2;}\nnZ=3;\nnW=4;";
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+        const metade = await abrirEm(doc, vscode.ViewColumn.Two);
+        const ed = await abrirEm(doc, vscode.ViewColumn.One);
+        ed.selections = [pos(1, 9), pos(0, 0), new vscode.Selection(2, 0, 3, 0)]; // * "nY", "nX", "nZ" até "nW"
+        metade.selection = pos(3, 0);
+        await formatarEditor();
+
+        assert.strictEqual(doc.getText(), "nX = 1;\nSe(nX = 1)\n{\n\tnY = 2;\n}\nnZ = 3;\nnW = 4;");
+        assert.deepStrictEqual(linhas(ed), [3, 0, 6]);
+        assert.strictEqual(ed.selections[2].anchor.line, 5);
+        assert.deepStrictEqual(linhas(metade), [6]);
+    });
+
+    test("mantém os cursores com mais de 1.000 edições, que o VS Code junta em uma", async () => {
+        const content = Array.from({ length: 700 }, (_, i) => `Se(nX=${i}){nY=${i};}`).join("\n");
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+        const metade = await abrirEm(doc, vscode.ViewColumn.Two);
+        const ed = await abrirEm(doc, vscode.ViewColumn.One);
+        ed.selections = [pos(350, 0), pos(10, 0), pos(690, 0)];
+        metade.selection = pos(500, 0);
+        await formatarEditor();
+
+        // * Cada linha do original vira 4: Se, {, comando e }
+        assert.strictEqual(doc.lineCount, 700 * 4);
+        assert.deepStrictEqual(linhas(ed), [350 * 4, 10 * 4, 690 * 4]);
+        assert.deepStrictEqual(linhas(metade), [500 * 4]);
+    });
+});
+
 suite("Estrutura do código", () => {
     test("comentário @ sem fechar não esconde as funções (G1)", async () => {
         const doc = await vscode.workspace.openTextDocument({

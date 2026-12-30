@@ -3,7 +3,8 @@ import * as vscode from "vscode";
 import { conferir_divergencias } from "./parsers/Validador";
 import { LSPParser } from "./parsers/lsp/LSPParser";
 import { unparse_global } from "./parsers/lsp/UnParser";
-import { get_text_edits } from "./parsers/get_text_edits";
+import { gerar_edicoes } from "./parsers/gerar_edicoes";
+import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
 import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider";
 
@@ -16,27 +17,18 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerDefinitionProvider("lsp", new LSPDefinitionProvider()),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
             provideDocumentFormattingEdits: formatar,
-        })
+        }),
+        { dispose: cancelar_cursores_pendentes }
     );
 }
 
 /* Formata o documento recebido, que nem sempre é o do editor ativo (ex.: "Salvar todos" com
- * formatar ao salvar). Cursor e mensagem de erro só valem para o editor que mostra o documento. */
+ * formatar ao salvar). Levar o cursor até o erro só vale para o editor que mostra o documento. */
 function formatar(
     document: vscode.TextDocument,
     options: vscode.FormattingOptions
 ): vscode.TextEdit[] {
     const text = document.getText();
-    const ativo = vscode.window.activeTextEditor;
-    const editor = ativo && ativo.document === document ? ativo : undefined;
-
-    let current_position = undefined;
-    if (editor) {
-        current_position = {
-            line: editor.selection.active.line,
-            character: editor.selection.active.character,
-        };
-    }
 
     try {
         const ast = new LSPParser(text).parse_toplevel();
@@ -47,22 +39,24 @@ function formatar(
             options.tabSize
         );
 
-        const new_selection = conferir_divergencias(
-            text,
-            unparsed,
-            current_position
-        );
+        const casados = conferir_divergencias(text, unparsed);
+        const edicoes = gerar_edicoes(text, unparsed, casados);
+        preservar_cursores(document, edicoes, unparsed);
 
-        return get_text_edits(
-            current_position,
-            new_selection,
-            document,
-            unparsed
+        return edicoes.map((edicao) =>
+            vscode.TextEdit.replace(
+                new vscode.Range(
+                    document.positionAt(edicao.inicio),
+                    document.positionAt(edicao.fim)
+                ),
+                edicao.texto
+            )
         );
     } catch (erro) {
         const mensagem = String(erro && erro.message ? erro.message : erro);
         vscode.window.showErrorMessage(mensagem);
-        if (editor) posicionar_no_erro(editor, mensagem);
+        const ativo = vscode.window.activeTextEditor;
+        if (ativo && ativo.document === document) posicionar_no_erro(ativo, mensagem);
         return [];
     }
 }
