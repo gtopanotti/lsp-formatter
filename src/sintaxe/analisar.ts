@@ -97,6 +97,8 @@ class Analisador {
     private readonly blocos: string[] = [];
     /* Por posição: quantos "}" e "Fim" dali em diante fecham blocos abertos antes dela */
     private readonly fechamentos: number[];
+    /* Um comentário de bloco sem fechar escondeu o resto do arquivo */
+    private readonly resto_comentado: boolean = false;
 
     constructor(texto: string) {
         this.tokens = ler_tokens(texto);
@@ -104,8 +106,13 @@ class Analisador {
         for (const tok of this.tokens) {
             for (const e of tok.antes)
                 if (e.aberto && e.tipo === "comentario_bloco") this.erro('Falta fechar o comentário com "*/"', e);
+            for (const onde of tok.sem_barra ?? [])
+                this.erro('Falta "\\" no fim da linha para o texto continuar na seguinte', { inicio: onde, fim: onde });
             if (tok.aberto) this.erro("Falta fechar as aspas", tok);
         }
+        this.resto_comentado = this.tokens[this.tokens.length - 1].antes.some(
+            (e) => e.aberto && e.tipo === "comentario_bloco"
+        );
     }
 
     programa(): Arvore {
@@ -153,6 +160,12 @@ class Analisador {
         return tok.antes.some((e) => e.texto.includes("\n"));
     }
 
+    /* Fora de um texto, a "\" no fim da linha é o resto de um SQL que perdeu a aspa de abertura: as
+     * linhas ligadas por ela contam como uma só, para não dar um erro em cada */
+    private acabou_a_linha(tok = this.atual): boolean {
+        return this.em_outra_linha(tok) && this.tokens[this.pos - 1]?.texto !== "\\";
+    }
+
     private fecha_bloco(tok = this.atual): boolean {
         return this.e("}", tok) || this.e("fim", tok);
     }
@@ -161,7 +174,25 @@ class Analisador {
     private comeca_comando(): boolean {
         const tok = this.atual;
         if (tok.tipo === "reservada") return COMECO_DE_COMANDO.has(tok.valor);
-        return tok.tipo === "fim_texto" || this.e("{") || this.e("}");
+        return tok.tipo === "fim_texto" || this.e("{") || this.e("}") || this.comeca_atribuicao();
+    }
+
+    /* "nome =" ou "nome.campo =" no começo da linha: é outro comando, mesmo que o de cima esteja pela
+     * metade ("nX =", "Se ("). Só não é se for o resto de uma condição, e aí vem o ")" dela. */
+    private comeca_atribuicao(): boolean {
+        if (this.atual.tipo !== "nome" || !this.acabou_a_linha()) return false;
+        const { tokens } = this;
+        let i = this.pos + 1;
+        while (tokens[i].valor === "." && tokens[i + 1].tipo !== "fim_texto") i += 2;
+        if (tokens[i].valor !== "=") return false;
+
+        // * O limite é para não ir até o fim do arquivo em cada linha, se ele não tiver ";"
+        const limite = Math.min(i + 500, tokens.length);
+        for (let abertos = 0; i < limite && tokens[i].valor !== ";"; i++) {
+            if (tokens[i].valor === "(") abertos++;
+            else if (tokens[i].valor === ")" && --abertos < 0) return false;
+        }
+        return true;
     }
 
     /* Uma "Funcao X" com bloco aberto. Pode ser uma função implementada dentro de um "Se { ... }",
@@ -175,6 +206,7 @@ class Analisador {
 
     private erro(mensagem: string, onde: { inicio: number; fim: number }) {
         const { inicio, fim } = onde;
+        if (this.resto_comentado && this.acabou()) return;
         // * O segundo erro no mesmo lugar é consequência do primeiro
         if (this.lugares_com_erro.has(inicio)) return;
         this.lugares_com_erro.add(inicio);
@@ -183,7 +215,10 @@ class Analisador {
 
     /* Falta algo antes do token atual: acusa logo depois do token anterior, que é onde se digita */
     private falta(mensagem: string) {
-        const onde = this.pos ? this.tokens[this.pos - 1].fim : this.atual.inicio;
+        const anterior: Token | undefined = this.tokens[this.pos - 1];
+        // * A aspa que falta levou o resto da linha, e com ele o ")" e o ";"
+        if (anterior?.aberto) return;
+        const onde = anterior ? anterior.fim : this.atual.inicio;
         this.erro(mensagem, { inicio: onde, fim: onde });
     }
 
@@ -256,7 +291,7 @@ class Analisador {
 
         this.erro(`"${tok.texto}" não era esperado aqui`, tok);
         const perdidos = [this.avancar()];
-        while (!this.comeca_comando() && !this.em_outra_linha()) {
+        while (!this.comeca_comando() && !this.acabou_a_linha()) {
             perdidos.push(this.avancar());
             if (this.e(";", perdidos[perdidos.length - 1])) break;
         }
@@ -309,8 +344,8 @@ class Analisador {
         if (opcional && (this.comeca_comando() || this.em_outra_linha() || this.atual.tipo === "nome")) return [];
 
         this.falta('Esperando ";"');
-        const lixo = this.lixo((t) => this.e(";", t) || this.em_outra_linha(t));
-        tok = this.em_outra_linha() ? undefined : this.se_for(";");
+        const lixo = this.lixo((t) => this.e(";", t) || this.acabou_a_linha(t));
+        tok = this.acabou_a_linha() ? undefined : this.se_for(";");
         return [lixo, tok];
     }
 
@@ -371,7 +406,8 @@ class Analisador {
         const abre = this.exigir("(");
         const partida = abre && parte();
         const sep1 = abre && this.exigir(";");
-        const condicao = sep1 && this.expressao_exigida();
+        const condicao = sep1 && this.expressao();
+        if (sep1 && !condicao) this.falta("Esperando uma expressão");
         const sep2 = sep1 && this.exigir(";");
         const passo = sep2 && parte();
         const fecha = sep2 && this.exigir(")");
@@ -388,11 +424,11 @@ class Analisador {
 
     private definir(): Comando {
         const palavra = this.avancar();
-        if (this.e("funcao")) {
+        if (this.e("funcao") && !this.em_outra_linha()) {
             const funcao = this.assinatura();
             return no("definir", [palavra, funcao, ...this.fim_de_comando()], { funcao });
         }
-        const variavel = this.variavel();
+        const variavel = this.em_outra_linha() ? undefined : this.variavel();
         if (!variavel) this.falta("Esperando o tipo da variável");
         const resto = this.fim_de_comando(variavel?.campos !== undefined);
         return no("definir", [palavra, variavel, ...resto], { variavel });
@@ -463,7 +499,8 @@ class Analisador {
         const abre = this.avancar();
         const filhos: Filho[] = [abre];
         const variaveis: Variavel[] = [];
-        while (!this.comeca_comando()) {
+        // * "Calcular(", "Cur_X." ou "nX++" no lugar de um campo: a tabela não foi fechada
+        while (!this.comeca_comando() && !["(", ".", "[", "++", "--"].includes(this.seguinte.valor)) {
             const variavel = this.variavel();
             if (variavel) variaveis.push(variavel);
             const lixo = variavel ? undefined : this.lixo((t) => this.e(";", t));
@@ -475,11 +512,11 @@ class Analisador {
         return no("campos", [...filhos, fecha], { variaveis, fecha });
     }
 
-    /* Nome de variável, função ou rótulo. Depois de "." vale também palavra reservada
-     * ("Cur_X.Fim"): é nome de campo. */
+    /* Nome de variável, função ou rótulo, na mesma linha do que vem antes. Depois de "." vale também
+     * palavra reservada ("Cur_X.Fim"): é nome de campo. */
     private nome(mensagem: string, depois_do_ponto = false): Token | undefined {
         const { tipo } = this.atual;
-        if (tipo === "nome" || (depois_do_ponto && tipo === "reservada" && !this.em_outra_linha()))
+        if (!this.em_outra_linha() && (tipo === "nome" || (depois_do_ponto && tipo === "reservada")))
             return this.avancar();
         this.falta(mensagem);
         return undefined;
@@ -488,7 +525,7 @@ class Analisador {
     // * Expressões
 
     private expressao_exigida(): Expressao | undefined {
-        const expressao = this.expressao();
+        const expressao = this.comeca_atribuicao() ? undefined : this.expressao();
         if (!expressao) this.falta("Esperando uma expressão");
         return expressao;
     }
@@ -507,7 +544,7 @@ class Analisador {
             if (precedencia === undefined || precedencia <= minima) return esquerda;
 
             const operador = this.avancar();
-            const operando = this.posfixa();
+            const operando = this.comeca_atribuicao() ? undefined : this.posfixa();
             if (!operando) this.falta("Esperando uma expressão");
             const direita = operando && this.binaria(operando, precedencia);
             esquerda = no("binaria", [esquerda, operador, direita], { esquerda, operador, direita });
@@ -564,12 +601,14 @@ class Analisador {
     }
 
     /* Itens separados por vírgula, já dentro do "(", até o ")". Devolve também as vírgulas, o ")"
-     * e o que não deu para entender. */
+     * e o que não deu para entender. Só fica o primeiro erro da lista: sem o ")", ela segue pelas
+     * linhas de baixo, e cada vírgula delas daria mais um. */
     private lista_ate_fechar<T extends No>(item: () => T | undefined, mensagem: string) {
+        const erros_antes = this.erros.length;
         const filhos: Filho[] = [];
         const itens: T[] = [];
         while (!this.e(")")) {
-            const lido = item();
+            const lido = this.comeca_atribuicao() ? undefined : item();
             if (lido) {
                 itens.push(lido);
                 filhos.push(lido);
@@ -584,6 +623,7 @@ class Analisador {
             filhos.push(virgula);
         }
         filhos.push(this.exigir(")"));
+        this.erros.splice(erros_antes + 1);
         return { filhos, itens };
     }
 }

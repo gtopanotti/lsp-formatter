@@ -32,6 +32,8 @@ export interface Token {
     antes: Espaco[];
     /* Texto entre aspas sem a aspa de fechamento */
     aberto?: true;
+    /* Onde falta a "\" que faz o texto continuar na linha seguinte */
+    sem_barra?: number[];
 }
 
 export const TIPOS_DE_VARIAVEL = new Set([
@@ -77,16 +79,46 @@ function casar(padrao: RegExp, texto: string, pos: number): number {
     return padrao.test(texto) ? padrao.lastIndex : pos;
 }
 
+/* "\" no fim da linha. Depois dela pode haver espaço e até comentário. */
+const CONTINUA = /\\\s*(?:@[^@]*@?\s*)?$/;
+const COMENTARIO_OU_TEXTO = /@[^@]*@?|\/\*.*?(?:\*\/|$)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+
+/* A linha, lida como código, faz sentido: só tem "\" no fim se deixa um texto aberto */
+function e_codigo(linha: string): boolean {
+    return /["']/.test(linha.replace(COMENTARIO_OU_TEXTO, "")) === CONTINUA.test(linha);
+}
+
+/* Numa linha de texto sem a "\", até onde o texto segue da linha seguinte (que começa em "pos") em
+ * diante, ou 0 se o que falta é a aspa. Decide pela primeira linha que tenha aspa ou "\": o texto só
+ * chega nela se ela não fizer sentido como código e fizer como o resto dele. */
+function texto_segue_ate(texto: string, pos: number, aspa: string): number {
+    while (pos < texto.length) {
+        const quebra = texto.indexOf("\n", pos);
+        const linha = texto.slice(pos, quebra < 0 ? texto.length : quebra).trimEnd();
+        if (linha.includes(aspa) || CONTINUA.test(linha)) {
+            const fecha = linha.replace(/\\./g, "  ").indexOf(aspa);
+            const e_texto = !e_codigo(linha) && (fecha < 0 || e_codigo(linha.slice(fecha + 1)));
+            return e_texto ? pos : 0;
+        }
+        if (quebra < 0 || /[;{}]$/.test(linha)) return 0;
+        pos = quebra + 1;
+    }
+    return 0;
+}
+
 /* Fim do texto entre aspas que começa em "pos". Só passa para a linha seguinte se a linha tiver
  * a "\" de continuação; sem ela, o texto acaba ali, para uma aspa que ainda não foi fechada não
- * engolir o resto do arquivo. Depois da "\" pode haver espaço e até comentário. */
-function fim_do_texto(texto: string, pos: number): { fim: number; aberto: boolean } {
+ * engolir o resto do arquivo. A exceção é a linha que está sendo digitada no meio de um SQL, ainda
+ * sem a "\": parar nela faria todo o resto do SQL ser lido como código. */
+function fim_do_texto(texto: string, pos: number): { fim: number; aberto: boolean; sem_barra: number[] } {
     const aspa = texto[pos];
+    const sem_barra: number[] = [];
     let continua = false;
+    let segue_ate = 0;
     let i = pos + 1;
     while (i < texto.length) {
         const ch = texto[i];
-        if (ch === aspa) return { fim: i + 1, aberto: false };
+        if (ch === aspa) return { fim: i + 1, aberto: false, sem_barra };
         if (ch === "\\") {
             const seguinte = texto[i + 1];
             if (seguinte === undefined || /\s/.test(seguinte)) {
@@ -96,12 +128,17 @@ function fim_do_texto(texto: string, pos: number): { fim: number; aberto: boolea
             continue;
         }
         if (ch === "\n") {
-            if (!continua) return { fim: texto[i - 1] === "\r" ? i - 1 : i, aberto: true };
+            if (!continua) {
+                const fim = texto[i - 1] === "\r" ? i - 1 : i;
+                if (i >= segue_ate) segue_ate = texto_segue_ate(texto, i + 1, aspa);
+                if (!segue_ate) return { fim, aberto: true, sem_barra };
+                sem_barra.push(fim);
+            }
             continua = false;
         }
         i++;
     }
-    return { fim: texto.length, aberto: true };
+    return { fim: texto.length, aberto: true, sem_barra };
 }
 
 function ler_espaco(texto: string, pos: number): Espaco | null {
@@ -159,6 +196,7 @@ function ler_token(texto: string, pos: number, antes: Espaco[]): Token {
         const lido = fim_do_texto(texto, pos);
         const tok = token("texto", lido.fim);
         if (lido.aberto) tok.aberto = true;
+        if (lido.sem_barra.length) tok.sem_barra = lido.sem_barra;
         return tok;
     }
 
@@ -167,7 +205,8 @@ function ler_token(texto: string, pos: number, antes: Espaco[]): Token {
     const operador = OPERADORES.find((op) => texto.startsWith(op, pos));
     if (operador) return token("operador", pos + operador.length);
 
-    return token("desconhecido", pos + 1);
+    // * Um emoji ocupa duas posições
+    return token("desconhecido", pos + (texto.codePointAt(pos)! > 0xffff ? 2 : 1));
 }
 
 /* Todos os tokens do fonte, terminando sempre com um "fim_texto" */

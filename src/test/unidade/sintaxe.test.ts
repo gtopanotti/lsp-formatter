@@ -135,9 +135,78 @@ suite("Recuperação de erro", () => {
         assert.deepStrictEqual(mensagens("Senao nX = 1;"), ['"Senao" sem um "Se" antes']);
     });
 
-    test("aspas e comentário sem fechar", () => {
-        assert.deepStrictEqual(mensagens('aX = "abc;\nnY = 1;')[0], "Falta fechar as aspas");
+    test("aspas e comentário sem fechar: só um erro, sem o que eles esconderam", () => {
+        assert.deepStrictEqual(mensagens('aX = "abc;\nnY = 1;'), ["Falta fechar as aspas"]);
+        assert.deepStrictEqual(mensagens('Calcular("abc);\nnY = 1;'), ["Falta fechar as aspas"]);
         assert.deepStrictEqual(mensagens("nX = 1; /* abc"), ['Falta fechar o comentário com "*/"']);
+        assert.deepStrictEqual(mensagens("Funcao X(); { Se (nX = 1) { nY = 1; /* abc } }"), [
+            'Falta fechar o comentário com "*/"',
+        ]);
+    });
+});
+
+/* O resto do arquivo está certo: o que está sendo digitado não pode virar um erro em cada linha dele */
+suite("Código sendo digitado", () => {
+    /* "linha: mensagem" de cada erro */
+    const erros = (linhas: string[]) => {
+        const texto = linhas.join("\n");
+        return analisar(texto).erros.map((e) => `${texto.slice(0, e.inicio).split("\n").length}: ${e.mensagem}`);
+    };
+    const sem_barra = 'Falta "\\" no fim da linha para o texto continuar na seguinte';
+
+    test("linha nova no meio do SQL, ainda sem a barra", () => {
+        const sql = (nova: string) => ['Cur_X.SQL "SELECT A, \\', nova, "  FROM T \\", ' WHERE B = 1";', "Cur_X.AbrirCursor();"];
+        assert.deepStrictEqual(erros(sql("  B")), [`2: ${sem_barra}`]);
+        assert.deepStrictEqual(erros(sql("")), [`2: ${sem_barra}`]);
+        assert.deepStrictEqual(erros(sql("  B \\")), []);
+        // * Na última linha do SQL, quem mostra que o texto segue é a aspa que fecha
+        assert.deepStrictEqual(erros(['aX = "a \\', "b", 'c" + "d";', "nX = 1;"]), [`2: ${sem_barra}`]);
+    });
+
+    test("SQL colado sem nenhuma barra: um erro por linha a corrigir", () => {
+        assert.deepStrictEqual(erros(['ExecSql "UPDATE T', "   SET A = 1", ' WHERE B = 2";', "nX = 1;"]), [
+            `1: ${sem_barra}`,
+            `2: ${sem_barra}`,
+        ]);
+    });
+
+    test("texto sem a aspa final não engole as linhas de baixo, mesmo que tenham aspas ou SQL", () => {
+        const aspas = "1: Falta fechar as aspas";
+        assert.deepStrictEqual(erros(['aX = "abc', 'aY = "def";', "nX = 1;"]), [aspas]);
+        assert.deepStrictEqual(erros(['aX = "abc', "Se (nX = 1)", '  Cur_X.SQL "SELECT A \\', '   FROM T";']), [aspas]);
+        assert.deepStrictEqual(erros(['aX = "abc', '@ diz "x @', "nX = 1;"]), [aspas]);
+    });
+
+    test("SQL sem a aspa de abertura", () => {
+        const linhas = ["aX = SELECT A, B \\", "  FROM T, U \\", " WHERE A = 1 \\", '   AND B = 2";', "nX = 1;"];
+        assert.deepStrictEqual(erros(linhas), ['1: Esperando ";"', "4: Falta fechar as aspas"]);
+    });
+
+    test("comando pela metade: o erro fica nele, e a atribuição de baixo continua inteira", () => {
+        const metades = ["nX =", "nX = nY +", "Cur_X.", "Definir", "Definir Alfa", "Se (nX =", "Calcular(nX,", "VaPara", "Funcao"];
+        for (const metade of metades) {
+            const texto = `${metade}\nnZ = Somar(1, 2);\nnW = 3;`;
+            const { programa, erros: achados } = analisar(texto);
+            assert.deepStrictEqual(achados.map((e) => e.inicio), [metade.length], metade);
+            assert.ok(texto.slice(programa.comandos[programa.comandos.length - 1].inicio) === "nW = 3;", metade);
+            assert.strictEqual(imprimir_original(programa), texto);
+        }
+    });
+
+    test("comando que continua na outra linha não é comando pela metade", () => {
+        const certos = [
+            ["Se (nA = 1 E", "    nB = Somar(1, 2) E", "    Cur_X.nC = 3)", "  nX = 1;"],
+            ["Para (", "  nX = 0;", "  nX = 3;", "  nX = nX + 1)", "  nY = 1;"],
+            ["nX =", "  Somar(nA,", "    nB);"],
+        ];
+        for (const linhas of certos) assert.deepStrictEqual(erros(linhas), [], linhas.join(" "));
+    });
+
+    test("lista ou tabela sem fechar dá um erro só, e não um por vírgula ou por linha", () => {
+        assert.deepStrictEqual(erros(["Funcao Testar(", "Gravar(nA, nB, nC, nD);", "nX = 1;"]).length, 1);
+        assert.deepStrictEqual(erros(["Definir Tabela tX[2] = {", "Gravar(nA);", "Cur_X.Proximo();", "nX++;", "nY = 1;"]), [
+            '1: "{" sem fechar',
+        ]);
     });
 });
 

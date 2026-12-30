@@ -14,6 +14,8 @@ Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem difer
 
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
+Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.
+
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 
 ![screenshot 2](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-2.gif)

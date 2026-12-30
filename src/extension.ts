@@ -1,4 +1,5 @@
 // 'use strict';
+import * as path from "path";
 import * as vscode from "vscode";
 import { conferir_divergencias } from "./parsers/Validador";
 import { LSPParser } from "./parsers/lsp/LSPParser";
@@ -6,13 +7,16 @@ import { unparse_global } from "./parsers/lsp/UnParser";
 import { gerar_edicoes } from "./parsers/gerar_edicoes";
 import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
+import { LSPDiagnostics } from "./providers/LSPDiagnostics";
 import { LSPDocumentHighlightProvider } from "./providers/LSPDocumentHighlightProvider";
 import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider";
 import { LSPFoldingRangeProvider } from "./providers/LSPFoldingRangeProvider";
 import { LSPReferenceProvider } from "./providers/LSPReferenceProvider";
 
 export function activate(context: vscode.ExtensionContext) {
+    const diagnosticos = new LSPDiagnostics();
     context.subscriptions.push(
+        diagnosticos,
         vscode.languages.registerDocumentSymbolProvider(
             "lsp",
             new LSPDocumentSymbolProvider()
@@ -22,17 +26,18 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerDocumentHighlightProvider("lsp", new LSPDocumentHighlightProvider()),
         vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
-            provideDocumentFormattingEdits: formatar,
+            provideDocumentFormattingEdits: (document, options) => formatar(document, options, diagnosticos),
         }),
         { dispose: cancelar_cursores_pendentes }
     );
 }
 
 /* Formata o documento recebido, que nem sempre é o do editor ativo (ex.: "Salvar todos" com
- * formatar ao salvar). Levar o cursor até o erro só vale para o editor que mostra o documento. */
+ * formatar ao salvar). */
 function formatar(
     document: vscode.TextDocument,
-    options: vscode.FormattingOptions
+    options: vscode.FormattingOptions,
+    diagnosticos: LSPDiagnostics
 ): vscode.TextEdit[] {
     const text = document.getText();
 
@@ -60,24 +65,48 @@ function formatar(
         );
     } catch (erro) {
         const mensagem = String(erro && erro.message ? erro.message : erro);
-        vscode.window.showErrorMessage(mensagem);
-        const ativo = vscode.window.activeTextEditor;
-        if (ativo && ativo.document === document) posicionar_no_erro(ativo, mensagem);
+        avisar_que_nao_formatou(document, mensagem, diagnosticos);
         return [];
     }
 }
 
-/* A mensagem do parser termina em "(linha:coluna)"; leva o cursor até lá */
-function posicionar_no_erro(editor: vscode.TextEditor, mensagem: string) {
-    const resultado = mensagem.match(/\(([^)]*)\)[^(]*$/);
-    if (!resultado) return;
+/* Com erro de sintaxe, o motivo já está sublinhado: basta a barra de status. A caixa de mensagem fica
+ * para quando não há nada sublinhado, porque o parser do formatador e o Validador recusam alguns
+ * fontes sem erro. O nome do arquivo vai junto por causa do "Salvar todos". Levar o cursor até o
+ * lugar só vale para o editor que mostra o documento. */
+function avisar_que_nao_formatou(
+    document: vscode.TextDocument,
+    mensagem: string,
+    diagnosticos: LSPDiagnostics
+) {
+    const nome = path.basename(document.fileName);
+    const ativo = vscode.window.activeTextEditor;
+    const editor = ativo && ativo.document === document ? ativo : undefined;
 
-    const [linha, coluna] = resultado[1].trim().split(":").map(Number);
-    if (isNaN(linha) || isNaN(coluna)) return;
+    const erro = diagnosticos.atualizar(document).find((p) => p.codigo === "sintaxe");
+    if (erro) {
+        const pos = document.positionAt(erro.inicio);
+        vscode.window.setStatusBarMessage(
+            `$(warning) ${nome} não foi formatado: ${erro.mensagem} (linha ${pos.line + 1})`,
+            10000
+        );
+        // * Com o erro já na tela, o cursor fica onde se está digitando
+        if (editor && !editor.visibleRanges.some((r) => r.contains(pos))) levar_cursor(editor, pos);
+        return;
+    }
 
-    const pos = editor.document.validatePosition(
-        new vscode.Position(Math.max(linha - 1, 0), Math.max(coluna - 1, 0))
+    vscode.window.showErrorMessage(
+        `${nome} não foi formatado. O formatador não conseguiu ler este código, que pode estar certo: ${mensagem}`
     );
+    // * A mensagem termina em "(linha:coluna)"
+    const local = mensagem.match(/\((\d+):(\d+)\)$/);
+    if (editor && local) {
+        const pos = new vscode.Position(Math.max(+local[1] - 1, 0), Math.max(+local[2] - 1, 0));
+        levar_cursor(editor, document.validatePosition(pos));
+    }
+}
+
+function levar_cursor(editor: vscode.TextEditor, pos: vscode.Position) {
     editor.selection = new vscode.Selection(pos, pos);
     editor.revealRange(
         new vscode.Range(pos, pos),
