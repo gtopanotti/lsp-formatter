@@ -1,9 +1,7 @@
 // 'use strict';
 import * as path from "path";
 import * as vscode from "vscode";
-import { conferir_divergencias } from "./parsers/Validador";
-import { LSPParser } from "./parsers/lsp/LSPParser";
-import { unparse_global } from "./parsers/lsp/UnParser";
+import { Formatador, formatar } from "./parsers/formatar";
 import { gerar_edicoes } from "./parsers/gerar_edicoes";
 import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
@@ -26,7 +24,8 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerDocumentHighlightProvider("lsp", new LSPDocumentHighlightProvider()),
         vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
-            provideDocumentFormattingEdits: (document, options) => formatar(document, options, diagnosticos),
+            provideDocumentFormattingEdits: (document, options) =>
+                formatar_documento(document, options, diagnosticos),
         }),
         { dispose: cancelar_cursores_pendentes }
     );
@@ -34,25 +33,25 @@ export function activate(context: vscode.ExtensionContext) {
 
 /* Formata o documento recebido, que nem sempre é o do editor ativo (ex.: "Salvar todos" com
  * formatar ao salvar). */
-function formatar(
+function formatar_documento(
     document: vscode.TextDocument,
     options: vscode.FormattingOptions,
     diagnosticos: LSPDiagnostics
 ): vscode.TextEdit[] {
-    const text = document.getText();
+    const original = document.getText();
+    const formatador = vscode.workspace
+        .getConfiguration("lsp", document)
+        .get<Formatador>("formatador", "atual");
 
     try {
-        const ast = new LSPParser(text).parse_toplevel();
-
-        const unparsed = unparse_global(
-            ast,
+        const { texto, casados } = formatar(
+            formatador,
+            original,
             document.eol == vscode.EndOfLine.CRLF ? "\r\n" : "\n",
             options.tabSize
         );
-
-        const casados = conferir_divergencias(text, unparsed);
-        const edicoes = gerar_edicoes(text, unparsed, casados);
-        preservar_cursores(document, edicoes, unparsed);
+        const edicoes = gerar_edicoes(original, texto, casados);
+        preservar_cursores(document, edicoes, texto);
 
         return edicoes.map((edicao) =>
             vscode.TextEdit.replace(
@@ -65,18 +64,19 @@ function formatar(
         );
     } catch (erro) {
         const mensagem = String(erro && erro.message ? erro.message : erro);
-        avisar_que_nao_formatou(document, mensagem, diagnosticos);
+        avisar_que_nao_formatou(document, mensagem, formatador, diagnosticos);
         return [];
     }
 }
 
 /* Com erro de sintaxe, o motivo já está sublinhado: basta a barra de status. A caixa de mensagem fica
- * para quando não há nada sublinhado, porque o parser do formatador e o Validador recusam alguns
- * fontes sem erro. O nome do arquivo vai junto por causa do "Salvar todos". Levar o cursor até o
- * lugar só vale para o editor que mostra o documento. */
+ * para quando não há nada sublinhado: o parser e o Validador do formatador atual recusam alguns fontes
+ * sem erro e, no novo, a conferência do texto formatado não passou. O nome do arquivo vai junto por causa
+ * do "Salvar todos". Levar o cursor até o lugar só vale para o editor que mostra o documento. */
 function avisar_que_nao_formatou(
     document: vscode.TextDocument,
     mensagem: string,
+    formatador: Formatador,
     diagnosticos: LSPDiagnostics
 ) {
     const nome = path.basename(document.fileName);
@@ -95,9 +95,11 @@ function avisar_que_nao_formatou(
         return;
     }
 
-    vscode.window.showErrorMessage(
-        `${nome} não foi formatado. O formatador não conseguiu ler este código, que pode estar certo: ${mensagem}`
-    );
+    const motivo =
+        formatador === "novo"
+            ? "Por segurança, nada foi alterado"
+            : "O formatador não conseguiu ler este código, que pode estar certo";
+    vscode.window.showErrorMessage(`${nome} não foi formatado. ${motivo}: ${mensagem}`);
     // * A mensagem termina em "(linha:coluna)"
     const local = mensagem.match(/\((\d+):(\d+)\)$/);
     if (editor && local) {

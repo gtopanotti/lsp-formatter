@@ -14,6 +14,8 @@ Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem difer
 
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 
+Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"` nas configurações do VS Code (o padrão continua `"atual"`). O resultado é quase sempre o mesmo, mas ele formata também código que o atual recusa, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada.
+
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.
 
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)

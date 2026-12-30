@@ -32,7 +32,26 @@
                 "scopeName": "text.lsp",
                 "path": "./syntaxes/lsp.tmLanguage.json"
             }
-        ]
+        ],
+        "configuration": {
+            "title": "LSP - Linguagem Senior",
+            "properties": {
+                "lsp.formatador": {
+                    "type": "string",
+                    "enum": [
+                        "atual",
+                        "novo"
+                    ],
+                    "enumDescriptions": [
+                        "O formatador de sempre.",
+                        "Em teste. Formata também código que o atual recusa (número negativo colado no operador, comentário no meio do comando, \"ExecSql\" com variável) e confere o resultado token a token antes de alterar o arquivo."
+                    ],
+                    "default": "atual",
+                    "scope": "resource",
+                    "description": "Formatador usado em \"Formatar Documento\"."
+                }
+            }
+        }
     },
     "scripts": {
         "vscode:prepublish": "npm run compile",

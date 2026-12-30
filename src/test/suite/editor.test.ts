@@ -27,6 +27,10 @@ function linha(editor: vscode.TextEditor, n: number) {
     return editor.document.lineAt(n).text;
 }
 
+/* Sem valor, volta ao padrão */
+const usar_formatador = (valor?: "atual" | "novo") =>
+    vscode.workspace.getConfiguration("lsp").update("formatador", valor, vscode.ConfigurationTarget.Global);
+
 suite("Indentação ao digitar (G4)", () => {
     test("Se (...) + Enter indenta; Inicio volta para o nível do Se; Fim também", async () => {
         const ed = await abrir("Se (nX = 1)");
@@ -117,65 +121,100 @@ suite("Formatador (F1)", () => {
     });
 });
 
-suite("Formatador: cursores e edições (A3)", () => {
-    const pos = (l: number, c: number) => new vscode.Selection(l, c, l, c);
-    const linhas = (ed: vscode.TextEditor) => ed.selections.map((s) => s.active.line);
+for (const formatador of ["atual", "novo"] as const)
+    suite(`Formatador ${formatador}: cursores e edições (A3)`, () => {
+        suiteSetup(() => usar_formatador(formatador));
+        suiteTeardown(() => usar_formatador());
 
-    async function abrirEm(doc: vscode.TextDocument, viewColumn: vscode.ViewColumn) {
-        const editor = await vscode.window.showTextDocument(doc, { viewColumn, preview: false });
-        editor.options = { insertSpaces: false, tabSize: 4 };
-        return editor;
-    }
+        const pos = (l: number, c: number) => new vscode.Selection(l, c, l, c);
+        const linhas = (ed: vscode.TextEditor) => ed.selections.map((s) => s.active.line);
 
-    /* Pelo comando do editor, e não pelo provider: quem mexe nos cursores é o VS Code ao aplicar */
-    async function formatarEditor() {
-        await esperar(200);
-        await vscode.commands.executeCommand("editor.action.formatDocument");
-        await esperar(200);
-    }
+        async function abrirEm(doc: vscode.TextDocument, viewColumn: vscode.ViewColumn) {
+            const editor = await vscode.window.showTextDocument(doc, { viewColumn, preview: false });
+            editor.options = { insertSpaces: false, tabSize: 4 };
+            return editor;
+        }
 
-    test("não mexe em documento já formatado e, no resto, só na linha que mudou", async () => {
-        const editar = async (content: string) => {
+        /* Pelo comando do editor, e não pelo provider: quem mexe nos cursores é o VS Code ao aplicar */
+        async function formatarEditor() {
+            await esperar(200);
+            await vscode.commands.executeCommand("editor.action.formatDocument");
+            await esperar(200);
+        }
+
+        test("não mexe em documento já formatado e, no resto, só na linha que mudou", async () => {
+            const editar = async (content: string) => {
+                const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+                const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+                    "vscode.executeFormatDocumentProvider",
+                    doc.uri,
+                    { tabSize: 4, insertSpaces: false }
+                );
+                return (edits || []).map((e) => [e.range.start.line, e.range.end.line, e.newText]);
+            };
+            assert.deepStrictEqual(await editar("nA = 1;\nnB = 2;\nnC = 3;"), []);
+            assert.deepStrictEqual(await editar("nA = 1;\nnB= 2;\nnC = 3;"), [[1, 1, " "]]);
+        });
+
+        test("mantém todos os cursores, a seleção e a outra metade do editor dividido", async () => {
+            const content = "nX=1;\nSe(nX=1){nY=2;}\nnZ=3;\nnW=4;";
             const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
-            const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
-                "vscode.executeFormatDocumentProvider",
-                doc.uri,
-                { tabSize: 4, insertSpaces: false }
-            );
-            return (edits || []).map((e) => [e.range.start.line, e.range.end.line, e.newText]);
-        };
-        assert.deepStrictEqual(await editar("nA = 1;\nnB = 2;\nnC = 3;"), []);
-        assert.deepStrictEqual(await editar("nA = 1;\nnB= 2;\nnC = 3;"), [[1, 1, " "]]);
+            const metade = await abrirEm(doc, vscode.ViewColumn.Two);
+            const ed = await abrirEm(doc, vscode.ViewColumn.One);
+            ed.selections = [pos(1, 9), pos(0, 0), new vscode.Selection(2, 0, 3, 0)]; // * "nY", "nX", "nZ" até "nW"
+            metade.selection = pos(3, 0);
+            await formatarEditor();
+
+            assert.strictEqual(doc.getText(), "nX = 1;\nSe(nX = 1)\n{\n\tnY = 2;\n}\nnZ = 3;\nnW = 4;");
+            assert.deepStrictEqual(linhas(ed), [3, 0, 6]);
+            assert.strictEqual(ed.selections[2].anchor.line, 5);
+            assert.deepStrictEqual(linhas(metade), [6]);
+        });
+
+        test("mantém os cursores com mais de 1.000 edições, que o VS Code junta em uma", async () => {
+            const content = Array.from({ length: 700 }, (_, i) => `Se(nX=${i}){nY=${i};}`).join("\n");
+            const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+            const metade = await abrirEm(doc, vscode.ViewColumn.Two);
+            const ed = await abrirEm(doc, vscode.ViewColumn.One);
+            ed.selections = [pos(350, 0), pos(10, 0), pos(690, 0)];
+            metade.selection = pos(500, 0);
+            await formatarEditor();
+
+            // * Cada linha do original vira 4: Se, {, comando e }
+            assert.strictEqual(doc.lineCount, 700 * 4);
+            assert.deepStrictEqual(linhas(ed), [350 * 4, 10 * 4, 690 * 4]);
+            assert.deepStrictEqual(linhas(metade), [500 * 4]);
+        });
     });
 
-    test("mantém todos os cursores, a seleção e a outra metade do editor dividido", async () => {
-        const content = "nX=1;\nSe(nX=1){nY=2;}\nnZ=3;\nnW=4;";
-        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
-        const metade = await abrirEm(doc, vscode.ViewColumn.Two);
-        const ed = await abrirEm(doc, vscode.ViewColumn.One);
-        ed.selections = [pos(1, 9), pos(0, 0), new vscode.Selection(2, 0, 3, 0)]; // * "nY", "nX", "nZ" até "nW"
-        metade.selection = pos(3, 0);
-        await formatarEditor();
+suite("Formatador novo (A2)", () => {
+    teardown(() => usar_formatador());
 
-        assert.strictEqual(doc.getText(), "nX = 1;\nSe(nX = 1)\n{\n\tnY = 2;\n}\nnZ = 3;\nnW = 4;");
-        assert.deepStrictEqual(linhas(ed), [3, 0, 6]);
-        assert.strictEqual(ed.selections[2].anchor.line, 5);
-        assert.deepStrictEqual(linhas(metade), [6]);
+    async function formatado(content: string) {
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
+        const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+            "vscode.executeFormatDocumentProvider",
+            doc.uri,
+            { tabSize: 4, insertSpaces: false }
+        );
+        const we = new vscode.WorkspaceEdit();
+        we.set(doc.uri, edits || []);
+        await vscode.workspace.applyEdit(we);
+        return doc.getText();
+    }
+
+    const fonte = "Se (nX>-1)\nnY=2 + @ dois @\n3;";
+
+    test("o padrão é o atual, que recusa e não altera nada", async () => {
+        assert.strictEqual(vscode.workspace.getConfiguration("lsp").get("formatador"), "atual");
+        assert.strictEqual(await formatado(fonte), fonte);
     });
 
-    test("mantém os cursores com mais de 1.000 edições, que o VS Code junta em uma", async () => {
-        const content = Array.from({ length: 700 }, (_, i) => `Se(nX=${i}){nY=${i};}`).join("\n");
-        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content });
-        const metade = await abrirEm(doc, vscode.ViewColumn.Two);
-        const ed = await abrirEm(doc, vscode.ViewColumn.One);
-        ed.selections = [pos(350, 0), pos(10, 0), pos(690, 0)];
-        metade.selection = pos(500, 0);
-        await formatarEditor();
-
-        // * Cada linha do original vira 4: Se, {, comando e }
-        assert.strictEqual(doc.lineCount, 700 * 4);
-        assert.deepStrictEqual(linhas(ed), [350 * 4, 10 * 4, 690 * 4]);
-        assert.deepStrictEqual(linhas(metade), [500 * 4]);
+    test("com a configuração, formata o que o atual recusa", async () => {
+        await usar_formatador("novo");
+        assert.strictEqual(await formatado(fonte), "Se(nX > -1)\n\tnY = 2 + @ dois @\n\t\t3;");
+        const com_erro = "Se (nX>-1 {\nnY=2;";
+        assert.strictEqual(await formatado(com_erro), com_erro);
     });
 });
 

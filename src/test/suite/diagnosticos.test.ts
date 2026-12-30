@@ -53,7 +53,10 @@ suite("Erro de sintaxe enquanto digita (D1)", () => {
         const doc = await abrirTexto("nX = 1;");
         const conferidos: string[][] = [];
         const ouvinte = vscode.languages.onDidChangeDiagnostics((e) => {
-            if (e.uris.some((u) => u.toString() === doc.uri.toString())) conferidos.push(avisos(doc));
+            if (!e.uris.some((u) => u.toString() === doc.uri.toString())) return;
+            // * O VS Code devolve à extensão cada mudança; se a resposta demora, o evento vem repetido
+            const agora = avisos(doc);
+            if (String(agora) !== String(conferidos[conferidos.length - 1])) conferidos.push(agora);
         });
         for (const texto of ["nX = ;", "nX = (;", "nX = 1"]) {
             await trocar(doc, texto);

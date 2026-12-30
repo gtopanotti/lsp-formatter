@@ -341,7 +341,7 @@ export class PSQLParser {
                 !this.is_punc(")") &&
                 !this.is_punc(")") &&
                 !this.is_kw_multiple(["order", "group", "having", "union"]) &&
-                !this.is_var("for"))
+                !this.is_var_case_insentive("for"))
         );
         return {
             type: "where",
@@ -366,7 +366,7 @@ export class PSQLParser {
         let having = this.parse_having();
 
         let for_update = false;
-        if (this.is_var("for")) {
+        if (this.is_var_case_insentive("for")) {
             this.token.next();
             this.skip_kw("update");
             for_update = true;

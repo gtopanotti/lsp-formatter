@@ -10,6 +10,7 @@
  *   node scripts/corpus.js --comparar base    compara com .corpus/base/
  *   node scripts/corpus.js --erros            lista cada arquivo que não formata ou com erro no parser
  *   node scripts/corpus.js --filtro BOLETOS   só arquivos cujo caminho contém o texto
+ *   node scripts/corpus.js --novo             formatador novo contra o atual, arquivo a arquivo
  *
  * As pastas vêm de corpus.local.json, fora do git (caminhos com nome de cliente).
  * Cada pasta é um caminho (pega *.lsp e *.lspt) ou { "pasta", "padrao" } com a regex
@@ -27,23 +28,23 @@ const SINTAXE = path.join(RAIZ, "out", "sintaxe");
 const DIR_RETRATOS = path.join(RAIZ, ".corpus");
 const TAB_SIZE = 4;
 
-const { LSPParser } = require(path.join(OUT, "lsp", "LSPParser"));
-const { unparse_global } = require(path.join(OUT, "lsp", "UnParser"));
-const { conferir_divergencias } = require(path.join(OUT, "Validador"));
+const formatadores = require(path.join(OUT, "formatar"));
 const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"));
 const { analisar } = require(path.join(SINTAXE, "analisar"));
-const { imprimir_original } = require(path.join(SINTAXE, "arvore"));
+const { e_no, imprimir_original, percorrer } = require(path.join(SINTAXE, "arvore"));
+const { ler_tokens } = require(path.join(SINTAXE, "tokens"));
 const { listar_simbolos } = require(path.join(SINTAXE, "simbolos"));
 const { listar_dobras } = require(path.join(SINTAXE, "dobras"));
 
 function args() {
     const a = process.argv.slice(2);
-    const opt = { salvar: null, comparar: null, erros: false, filtro: null };
+    const opt = { salvar: null, comparar: null, erros: false, filtro: null, novo: false };
     for (let i = 0; i < a.length; i++) {
         if (a[i] == "--salvar") opt.salvar = a[++i];
         else if (a[i] == "--comparar") opt.comparar = a[++i];
         else if (a[i] == "--erros") opt.erros = true;
         else if (a[i] == "--filtro") opt.filtro = a[++i];
+        else if (a[i] == "--novo") opt.novo = true;
         else throw new Error("Opção desconhecida: " + a[i]);
     }
     return opt;
@@ -81,15 +82,15 @@ function ler(arquivo) {
     return t;
 }
 
-function formatar(texto) {
+function formatar(texto, formatador = "atual") {
     const eol = texto.includes("\r\n") ? "\r\n" : "\n";
-    const ast = new LSPParser(texto).parse_toplevel();
-    const saida = unparse_global(ast, eol, TAB_SIZE);
-    const casados = conferir_divergencias(texto, saida);
+    const inicio = process.hrtime.bigint();
+    const { texto: saida, casados } = formatadores.formatar(formatador, texto, eol, TAB_SIZE);
+    const ms = Number(process.hrtime.bigint() - inicio) / 1e6;
     const edicoes = gerar_edicoes(texto, saida, casados);
     conferir_edicoes(texto, saida, edicoes);
     conferir_cursores(texto, saida, edicoes, casados);
-    return { saida, edicoes };
+    return { saida, edicoes, ms };
 }
 
 /* As edições têm de reproduzir a saída e só podem mexer em espaço, maiúscula, ";", parênteses e
@@ -320,6 +321,145 @@ function comparar(nome, res) {
     if (antes.size) bloco("Arquivos que sumiram do corpus", [...antes.values()].map((r) => r.arquivo));
 }
 
+// * Formatador novo contra o atual (--novo)
+
+/* A estrutura do código: os nós e tokens da árvore, na ordem, com a quantidade de filhos de cada nó. O ";"
+ * fica de fora, porque o formatador pode acrescentar, e o conteúdo dos textos quem confere é o formatador. */
+function forma(texto) {
+    const partes = [];
+    percorrer(analisar(texto).programa, (e) => {
+        if (e_no(e)) partes.push(e.tipo + e.filhos.filter((f) => e_no(f) || f.valor != ";").length);
+        else if (e.valor != ";") partes.push(e.tipo == "texto" ? '""' : e.valor);
+    });
+    return partes.join(" ");
+}
+
+/* Tokens e comentários, com o espaço que vem antes de cada um */
+function pedacos(texto) {
+    const lista = [];
+    let espaco = "";
+    for (const tok of ler_tokens(texto)) {
+        for (const e of tok.antes) {
+            if (e.tipo == "espaco") espaco += e.texto;
+            else {
+                lista.push({ texto: e.texto, tipo: e.tipo, espaco });
+                espaco = "";
+            }
+        }
+        lista.push({ texto: tok.texto, tipo: tok.tipo, espaco });
+        espaco = "";
+    }
+    return lista;
+}
+
+/* O que muda da saída do atual para a do novo: quantas vezes cada categoria aparece e a linha da primeira.
+ * Token diferente cai em "outra", e aí a comparação para. */
+function classificar(atual, novo) {
+    const a = pedacos(atual), b = pedacos(novo);
+    const achados = {};
+    let linha = 1;
+    const anotar = (categoria) => {
+        achados[categoria] = achados[categoria] || { vezes: 0, linha };
+        achados[categoria].vezes++;
+    };
+    for (let i = 0, j = 0; i < a.length || j < b.length; i++, j++) {
+        const passar = () => (linha += (b[j].espaco + b[j].texto).split("\n").length - 1);
+        while (b[j] && "()".includes(b[j].texto) && (!a[i] || a[i].texto != b[j].texto)) {
+            if (b[j].texto == "(") anotar("o atual tira os parênteses dobrados");
+            passar();
+            j++;
+        }
+        if (!a[i] || !b[j]) {
+            if (a[i] || b[j]) anotar("outra");
+            break;
+        }
+        const sem_quebra = (t) => t.replace(/[\s\\]+/g, "");
+        const quebras = (t) => t.split("\n").length - 1;
+        if (a[i].texto != b[j].texto) {
+            if (a[i].tipo != "texto" || b[j].tipo != "texto") {
+                anotar("outra");
+                break;
+            }
+            if (/\\[^\S\n]*@/.test(b[j].texto)) anotar('o atual põe outra "\\" depois do comentário no fim da linha do texto');
+            else if (sem_quebra(a[i].texto) == sem_quebra(b[j].texto) && quebras(a[i].texto) < quebras(b[j].texto))
+                anotar("o atual apaga a última linha do texto quando ela só tem espaço");
+            else anotar("outro texto entre aspas");
+        } else if (quebras(a[i].espaco) != quebras(b[j].espaco)) anotar("quebra de linha");
+        else if (a[i].espaco != b[j].espaco) anotar("indentação ou espaço");
+        passar();
+    }
+    return achados;
+}
+
+function comparar_com_o_novo(arquivos) {
+    const dir = path.join(DIR_RETRATOS, "_novo");
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+
+    const tentar = (texto, formatador) => {
+        try {
+            return formatar(texto, formatador);
+        } catch (e) {
+            return { erro: e.message, ms: 0 };
+        }
+    };
+    const iguais = [], so_novo = [], so_atual = [], nenhum = [], instavel = [], estrutura = [];
+    const categorias = {};
+    const tempos = { atual: [], novo: [] };
+    let diferentes = 0;
+    arquivos.forEach(([arquivo, base], i) => {
+        const nome = path.relative(base, arquivo) || arquivo;
+        const texto = ler(arquivo);
+        const atual = tentar(texto, "atual");
+        const novo = tentar(texto, "novo");
+        tempos.atual.push(atual.ms);
+        tempos.novo.push(novo.ms);
+        if (novo.erro) {
+            (atual.erro ? nenhum : so_atual).push(`${nome}: ${novo.erro}`);
+            return;
+        }
+
+        const de_novo = tentar(novo.saida, "novo");
+        if (de_novo.saida !== novo.saida) instavel.push(`${nome}${de_novo.erro ? ": " + de_novo.erro : ""}`);
+        if (analisar(novo.saida).erros.length || forma(texto) != forma(novo.saida)) estrutura.push(nome);
+
+        if (atual.erro) so_novo.push(`${nome}: ${atual.erro}`);
+        else if (atual.saida === novo.saida) iguais.push(nome);
+        else {
+            diferentes++;
+            const gravar = (sufixo, saida) => {
+                const p = path.join(dir, `${String(i).padStart(4, "0")}.${sufixo}.lsp`);
+                fs.writeFileSync(p, saida);
+                return p;
+            };
+            const diff = `git diff --no-index "${gravar("atual", atual.saida)}" "${gravar("novo", novo.saida)}"`;
+            for (const [c, { vezes, linha }] of Object.entries(classificar(atual.saida, novo.saida)))
+                (categorias[c] = categorias[c] || []).push(`${nome}: ${vezes}x, a primeira na linha ${linha}\n      ${diff}`);
+        }
+    });
+
+    const bloco = (titulo, lista, limite = 30) => {
+        console.log(`\n${titulo}: ${lista.length}`);
+        for (const l of lista.slice(0, limite)) console.log("  " + l);
+        if (lista.length > limite) console.log(`  ... e mais ${lista.length - limite}`);
+    };
+    const soma = (l) => l.reduce((s, n) => s + n, 0).toFixed(0);
+    const maior = (l) => l.reduce((m, n) => Math.max(m, n), 0).toFixed(0);
+    const total = arquivos.length;
+    console.log(`Arquivos: ${total}`);
+    console.log(`Formatam no atual: ${iguais.length + diferentes + so_atual.length}; no novo: ${iguais.length + diferentes + so_novo.length}`);
+    console.log(`Saída idêntica: ${iguais.length}; diferente: ${diferentes}`);
+    for (const f of ["atual", "novo"]) console.log(`Tempo do ${f}: ${soma(tempos[f])} ms no total, ${maior(tempos[f])} ms no pior arquivo`);
+    bloco("Formatam no atual e não no novo", so_atual);
+    bloco("Formatam só no novo", so_novo, 60);
+    bloco("Não formatam em nenhum", nenhum);
+    bloco("Formatar de novo com o novo muda o texto", instavel);
+    bloco("A saída do novo tem outra estrutura ou erro de sintaxe", estrutura);
+    console.log("\nDiferenças entre as duas saídas, por categoria (um arquivo pode estar em mais de uma):");
+    if (!diferentes) console.log("  nenhuma");
+    for (const [c, lista] of Object.entries(categorias).sort((x, y) => y[1].length - x[1].length)) bloco(c, lista, 15);
+}
+
 function main() {
     const opt = args();
     const cfg = config();
@@ -334,6 +474,8 @@ function main() {
         arquivos.push(...listar(pasta, padrao, cfg.ignorar).map((a) => [a, path.dirname(pasta)]));
     }
     if (opt.filtro) arquivos = arquivos.filter(([a]) => a.includes(opt.filtro));
+
+    if (opt.novo) return comparar_com_o_novo(arquivos);
 
     const res = arquivos.map(([a, base]) => processar(a, base));
     resumo(res);
