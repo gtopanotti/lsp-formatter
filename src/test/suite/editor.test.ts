@@ -191,6 +191,41 @@ suite("Estrutura do código", () => {
         );
         assert.deepStrictEqual(simbolos.map((s) => s.name), ["Calcular", "Outra"]);
     });
+
+    test("variáveis e cursores com o tipo do VS Code, dentro da função em que foram declarados (E1)", async () => {
+        const doc = await vscode.workspace.openTextDocument({
+            language: "lsp",
+            content: [
+                "Definir Alfa C_aUrl[50];",
+                "Definir interno.com.empresa.Gravar wsCli;",
+                "Funcao Calcular();",
+                "Inicio",
+                "  Definir Numero nX;",
+                "  Definir Lista lItens;",
+                "  Definir Cursor Cur_Cli;",
+                '  Cur_Cli.SQL "SELECT NOME FROM CLIENTE, CIDADE";',
+                "  Se (nX = 1)", // * ainda sem o corpo, como ao digitar
+                "Fim;",
+                "FimRegra:",
+            ].join("\n"),
+        });
+        const simbolos = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+            "vscode.executeDocumentSymbolProvider",
+            doc.uri
+        );
+        const resumo = (s: vscode.DocumentSymbol) => [s.name, s.detail, vscode.SymbolKind[s.kind]].join(" | ");
+        assert.deepStrictEqual(simbolos.map(resumo), [
+            "C_aUrl | Alfa[50] | Constant",
+            "wsCli | interno.com.empresa.Gravar | Interface",
+            "Calcular | () | Function",
+            "FimRegra |  | Key",
+        ]);
+        assert.deepStrictEqual(simbolos[2].children.map(resumo), [
+            "nX | Numero | Variable",
+            "lItens | Lista | Array",
+            "Cur_Cli | CLIENTE, CIDADE | Struct",
+        ]);
+    });
 });
 
 suite("Ir para a definição da função (E2)", () => {

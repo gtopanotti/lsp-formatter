@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { LSPOffsetRange, find_function_definition } from "../parsers/lsp/FunctionScanner";
+import { analisar } from "../sintaxe/analisar";
+import { Trecho, achar_definicao_de_funcao } from "../sintaxe/definicao";
 
 /* Ctrl+clique, F12 e Alt+F12 no nome de uma função do próprio arquivo */
 export class LSPDefinitionProvider implements vscode.DefinitionProvider {
@@ -7,16 +8,17 @@ export class LSPDefinitionProvider implements vscode.DefinitionProvider {
         document: vscode.TextDocument,
         position: vscode.Position
     ): vscode.DefinitionLink[] {
-        const def = find_function_definition(document.getText(), document.offsetAt(position));
-        if (!def) return [];
+        const arvore = analisar(document.getText());
+        const definicao = achar_definicao_de_funcao(arvore, document.offsetAt(position));
+        if (!definicao) return [];
 
-        const to_range = (r: LSPOffsetRange) =>
-            new vscode.Range(document.positionAt(r.start), document.positionAt(r.end));
-        return def.targets.map((t) => ({
-            originSelectionRange: to_range(def.origin),
+        const to_range = (t: Trecho) =>
+            new vscode.Range(document.positionAt(t.inicio), document.positionAt(t.fim));
+        return definicao.destinos.map((d) => ({
+            originSelectionRange: to_range(definicao.origem),
             targetUri: document.uri,
-            targetRange: to_range(t.range),
-            targetSelectionRange: to_range(t.name),
+            targetRange: to_range(d.trecho),
+            targetSelectionRange: to_range(d.nome),
         }));
     }
 }

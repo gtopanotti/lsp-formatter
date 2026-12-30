@@ -36,11 +36,12 @@
     },
     "scripts": {
         "vscode:prepublish": "npm run compile",
-        "compile": "tsc -p ./",
+        "compile": "tsc -p ./ && tsc -p src/sintaxe",
         "watch": "tsc -watch -p ./",
         "pretest": "npm run compile && npm run lint",
         "lint": "eslint src --ext ts",
         "test": "node ./out/test/runTest.js",
+        "test:unidade": "npm run compile && mocha --ui tdd \"out/test/unidade/*.test.js\"",
         "corpus": "npm run compile && node scripts/corpus.js",
         "publicar": "node scripts/publicar.js"
     },

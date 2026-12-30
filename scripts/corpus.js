@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Roda o formatador e a estrutura do código sobre as regras LSP reais do computador
+ * Roda o formatador, o parser e a estrutura do código sobre as regras LSP reais do computador
  * e compara com um retrato anterior. Serve para medir o efeito de uma alteração na
  * extensão antes de publicar.
  *
@@ -8,7 +8,7 @@
  *   node scripts/corpus.js                    resumo
  *   node scripts/corpus.js --salvar base      grava o retrato em .corpus/base/
  *   node scripts/corpus.js --comparar base    compara com .corpus/base/
- *   node scripts/corpus.js --erros            lista cada arquivo que não formata
+ *   node scripts/corpus.js --erros            lista cada arquivo que não formata ou com erro no parser
  *   node scripts/corpus.js --filtro BOLETOS   só arquivos cujo caminho contém o texto
  *
  * As pastas vêm de corpus.local.json, fora do git (caminhos com nome de cliente).
@@ -23,6 +23,7 @@ const crypto = require("crypto");
 
 const RAIZ = path.join(__dirname, "..");
 const OUT = path.join(RAIZ, "out", "parsers");
+const SINTAXE = path.join(RAIZ, "out", "sintaxe");
 const DIR_RETRATOS = path.join(RAIZ, ".corpus");
 const TAB_SIZE = 4;
 
@@ -30,7 +31,9 @@ const { LSPParser } = require(path.join(OUT, "lsp", "LSPParser"));
 const { unparse_global } = require(path.join(OUT, "lsp", "UnParser"));
 const { conferir_divergencias } = require(path.join(OUT, "Validador"));
 const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"));
-const { scan_functions } = require(path.join(OUT, "lsp", "FunctionScanner"));
+const { analisar } = require(path.join(SINTAXE, "analisar"));
+const { imprimir_original } = require(path.join(SINTAXE, "arvore"));
+const { listar_simbolos } = require(path.join(SINTAXE, "simbolos"));
 
 function args() {
     const a = process.argv.slice(2);
@@ -150,11 +153,33 @@ function processar(arquivo, base) {
     r.ms = Date.now() - t0;
 
     try {
-        r.funcoes = scan_functions(texto).map((f) => f.name);
+        ler_estrutura(texto, r);
     } catch (e) {
-        r.funcoes = ["!! " + e.message];
+        r.funcoes = r.simbolos = ["!! " + e.message];
+        r.erros_sintaxe = ["!! " + e.message];
     }
     return r;
+}
+
+/* Parser em árvore (src/sintaxe): a árvore tem de devolver o texto original, e os símbolos entram
+ * como "tipo nome detalhe", com o nome da função na frente quando são declarados nela */
+function ler_estrutura(texto, r) {
+    const arvore = analisar(texto);
+    r.ida_e_volta = imprimir_original(arvore.programa) === texto;
+    r.erros_sintaxe = arvore.erros.map((e) => {
+        const antes = texto.slice(0, e.inicio).split("\n");
+        return `${e.mensagem} (${antes.length}:${antes[antes.length - 1].length + 1})`;
+    });
+    r.funcoes = [];
+    r.simbolos = [];
+    const anotar = (simbolos, prefixo) => {
+        for (const s of simbolos) {
+            if (s.tipo == "funcao") r.funcoes.push(s.nome);
+            r.simbolos.push(`${prefixo}${s.tipo} ${s.nome} ${s.detalhe}`.trim());
+            anotar(s.filhos, `${prefixo}${s.nome} > `);
+        }
+    };
+    anotar(listar_simbolos(texto, arvore), "");
 }
 
 function resumo(res) {
@@ -174,7 +199,12 @@ function resumo(res) {
         `Edições por arquivo: mediana ${n_edicoes[n_edicoes.length >> 1] || 0}, ` +
             `máximo ${n_edicoes[n_edicoes.length - 1] || 0}, já formatados ${n_edicoes.filter((n) => !n).length}`
     );
-    console.log(`Funções na estrutura: ${res.reduce((s, r) => s + r.funcoes.length, 0)}`);
+    const total = (campo) => res.reduce((s, r) => s + r[campo].length, 0);
+    console.log(`Funções na estrutura: ${total("funcoes")}; com variáveis, cursores e rótulos: ${total("simbolos")}`);
+    console.log(
+        `Parser em árvore: ${res.filter((r) => r.erros_sintaxe.length).length} arquivo(s) com erro, ` +
+            `${res.filter((r) => !r.ida_e_volta).length} em que a árvore não devolve o texto original`
+    );
     const lentos = res.filter((r) => r.ms > 1000);
     if (lentos.length) console.log(`Mais de 1 s: ${lentos.map((r) => r.arquivo).join(", ")}`);
 
@@ -209,6 +239,7 @@ function comparar(nome, res) {
     fs.mkdirSync(dir_atual, { recursive: true });
 
     const regrediu = [], corrigiu = [], erro_mudou = [], saida_mudou = [], estrutura = [];
+    const simbolos = [], sintaxe = [];
     const novos = [];
     for (const r of res) {
         const a = antes.get(r.absoluto);
@@ -232,6 +263,15 @@ function comparar(nome, res) {
             const entra = r.funcoes.filter((f) => !a.funcoes.includes(f));
             estrutura.push(`${r.arquivo}: -[${sai}] +[${entra}]`);
         }
+        // * Retratos anteriores ao parser em árvore não têm estes campos
+        const trocas = (campo, lista) => {
+            if (!a[campo] || a[campo].join("\n") == r[campo].join("\n")) return;
+            const sai = a[campo].filter((s) => !r[campo].includes(s));
+            const entra = r[campo].filter((s) => !a[campo].includes(s));
+            lista.push(`${r.arquivo}: -[${sai.slice(0, 5).join("; ")}] +[${entra.slice(0, 5).join("; ")}]`);
+        };
+        trocas("simbolos", simbolos);
+        trocas("erros_sintaxe", sintaxe);
     }
 
     const bloco = (titulo, lista) => {
@@ -244,7 +284,9 @@ function comparar(nome, res) {
     bloco("Dava erro e agora formata", corrigiu);
     bloco("Continua com erro, mensagem diferente", erro_mudou);
     bloco("Formata, mas a saída mudou (revisar o diff)", saida_mudou);
-    bloco("Estrutura do código mudou", estrutura);
+    bloco("Funções na estrutura mudaram", estrutura);
+    bloco("Símbolos na estrutura mudaram (até 5 por arquivo)", simbolos);
+    bloco("Erros do parser em árvore mudaram (até 5 por arquivo)", sintaxe);
     if (novos.length) bloco("Arquivos novos no corpus", novos);
     if (antes.size) bloco("Arquivos que sumiram do corpus", [...antes.values()].map((r) => r.arquivo));
 }
@@ -274,6 +316,12 @@ function main() {
         console.log("\nFormatam, mas formatar de novo muda o texto:");
         for (const r of res.filter((r) => r.formata == "ok" && !r.idempotente))
             console.log(`  ${r.arquivo}${r.erro_2a ? ": " + r.erro_2a : ""}`);
+        console.log("\nCom erro no parser em árvore:");
+        for (const r of res.filter((r) => r.erros_sintaxe.length || !r.ida_e_volta))
+            console.log(
+                `  ${r.arquivo}: ${r.erros_sintaxe.length} erro(s), ${r.erros_sintaxe[0] || ""}` +
+                    (r.ida_e_volta ? "" : "; NÃO DEVOLVE O TEXTO ORIGINAL")
+            );
     }
     if (opt.comparar) comparar(opt.comparar, res);
     if (opt.salvar) salvar(opt.salvar, res);

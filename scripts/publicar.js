@@ -125,6 +125,7 @@ async function main() {
 
     etapa("Compilação");
     await exigir("Compilação", [TSC, "-p", "./"]);
+    await exigir("Conferência de tipos de src/sintaxe", [TSC, "-p", "src/sintaxe"]);
 
     etapa("Lint e regras reais");
     await conferir_corpus_e_lint();
