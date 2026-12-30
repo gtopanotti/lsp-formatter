@@ -20,6 +20,8 @@ export interface Ocorrencia extends Trecho {
     escopo?: No;
     /* Fora do uso, o nó que declara: a variável ou a assinatura da função */
     declarada?: Variavel | Assinatura;
+    /* ":nome" dentro de um texto */
+    no_texto?: true;
 }
 
 /* ":nCodEmp" num texto é a variável nCodEmp, e ":BLOB(aDados)", a aDados. Vale para qualquer texto,
@@ -57,7 +59,7 @@ export function listar_ocorrencias(arvore: Arvore): Ocorrencia[] {
                     const fim = e.inicio + achado.index! + achado[0].length;
                     const inicio = fim - achado[1].length;
                     const valor = achado[1].toLowerCase();
-                    ocorrencias.push({ especie: "variavel", valor, papel: "uso", inicio, fim, escopo });
+                    ocorrencias.push({ especie: "variavel", valor, papel: "uso", inicio, fim, escopo, no_texto: true });
                 }
                 return false;
             }

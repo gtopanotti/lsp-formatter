@@ -24,6 +24,24 @@ Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"`
 
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.
 
+No mesmo lugar aparecem os **avisos das regras da linguagem**. Cada um tem uma configuração `lsp.avisos.<nome>`, que liga e desliga na hora; o nome é o que aparece entre parênteses no painel Problemas.
+
+| Configuração | O que acusa | De início |
+| --- | --- | --- |
+| `comentarioSemFechar` | `@` que não fecha na mesma linha | ligado |
+| `linhaLonga` | linha com mais de 255 caracteres (só informação) | ligado |
+| `nomeParecido` | provável erro de digitação: `nCodMg` onde só existe `nCodMsg`, `IntParaAfa` | ligado |
+| `definirFaltando` | cursor sem `Definir Cursor`, variável usada antes do `Definir` dela | ligado |
+| `tipoErrado` | texto em variável `Numero`, número em variável `Alfa`, texto somado ou comparado com número | ligado |
+| `cursorSemFechar` | cursor aberto e nunca fechado no arquivo | ligado |
+| `variavelSemValor` | variável lida que não recebe valor nem tem `Definir` no arquivo | desligado |
+| `funcaoSemDefinir` | função que não está no arquivo nem é nativa | desligado |
+| `textoSemDefinir` | variável sem `Definir` que recebe texto | desligado |
+| `colunasDoCursor` | mesmo cursor com `SELECT` de quantidades diferentes de colunas | desligado |
+| `sqlSenior2` | o que o SQL Senior 2 não aceita: `JOIN`, `CASE`, apelido, função do banco | desligado |
+
+Os desligados são úteis, mas acusam à toa em alguns casos: em relatórios e telas, por exemplo, a variável costuma receber valor em outro fonte. Enquanto houver erro de sintaxe no arquivo, só os dois primeiros aparecem.
+
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 
 ![screenshot 2](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-2.gif)

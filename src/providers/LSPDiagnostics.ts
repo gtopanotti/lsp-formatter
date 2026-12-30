@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { analisar } from "../sintaxe/analisar";
 import { Problema, listar_problemas } from "../sintaxe/problemas";
+import { RegrasLigadas } from "../sintaxe/regras";
 
 /* Pausa na digitação até conferir de novo: a linha pela metade quase sempre tem erro */
 const ATRASO_MS = 500;
@@ -24,9 +25,16 @@ export class LSPDiagnostics implements vscode.Disposable {
                 this.cancelar(documento);
                 this.colecao.delete(documento.uri);
             }),
+            workspace.onDidChangeConfiguration((mudanca) => {
+                if (mudanca.affectsConfiguration("lsp.avisos")) this.atualizar_abertos();
+            }),
         ];
         // * O que já estava aberto quando a extensão ativou
-        workspace.textDocuments.forEach((documento) => this.atualizar(documento));
+        this.atualizar_abertos();
+    }
+
+    private atualizar_abertos() {
+        vscode.workspace.textDocuments.forEach((documento) => this.atualizar(documento));
     }
 
     /* Confere o documento agora e devolve o que ficou sublinhado */
@@ -35,12 +43,14 @@ export class LSPDiagnostics implements vscode.Disposable {
         if (!confere(documento)) return [];
 
         const texto = documento.getText();
-        const problemas = listar_problemas(texto, analisar(texto));
+        const ligadas = vscode.workspace.getConfiguration("lsp", documento).get<RegrasLigadas>("avisos");
+        const problemas = listar_problemas(texto, analisar(texto), ligadas);
         this.colecao.set(
             documento.uri,
             problemas.map((p) => {
                 const faixa = new vscode.Range(documento.positionAt(p.inicio), documento.positionAt(p.fim));
-                const aviso = new vscode.Diagnostic(faixa, p.mensagem, vscode.DiagnosticSeverity.Warning);
+                const { Information, Warning } = vscode.DiagnosticSeverity;
+                const aviso = new vscode.Diagnostic(faixa, p.mensagem, p.sugestao ? Information : Warning);
                 aviso.source = "LSP";
                 aviso.code = p.codigo;
                 return aviso;

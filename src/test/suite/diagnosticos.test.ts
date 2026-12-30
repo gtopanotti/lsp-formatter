@@ -103,6 +103,60 @@ suite("Erro de sintaxe enquanto digita (D1)", () => {
     });
 });
 
+suite("Avisos das regras da linguagem (D2)", () => {
+    const LINHA_LONGA = "nX = 1;".padEnd(260) + "nX = 2;";
+    const FONTE = `Definir Cursor Cur_X;\nCur_X.AbrirCursor();\nnTotal = nQtdPed;\n${LINHA_LONGA}`;
+    const codigos = (doc: vscode.TextDocument) => vscode.languages.getDiagnostics(doc.uri).map((d) => d.code);
+
+    const configurar = (regra: string, ligada: boolean | undefined) =>
+        vscode.workspace.getConfiguration("lsp.avisos").update(regra, ligada, vscode.ConfigurationTarget.Global);
+
+    test("cada aviso com o código da regra; o que não é erro aparece como informação", async () => {
+        const doc = await abrirTexto(FONTE);
+        await ate(() => codigos(doc).length > 0, "sem aviso ao abrir");
+        const { Information, Warning } = vscode.DiagnosticSeverity;
+        assert.deepStrictEqual(
+            vscode.languages.getDiagnostics(doc.uri).map((d) => [d.code, d.severity, d.source, d.range.start.line]),
+            [
+                ["cursorSemFechar", Warning, "LSP", 1],
+                ["linhaLonga", Information, "LSP", 3],
+            ]
+        );
+    });
+
+    test("ligar e desligar uma regra vale na hora, nos documentos já abertos", async () => {
+        const doc = await abrirTexto(FONTE);
+        const outro = await abrirTexto(FONTE);
+        const agora = (...esperados: string[]) =>
+            ate(
+                () => [doc, outro].every((d) => String(codigos(d)) === String(esperados)),
+                `esperava ${esperados}, veio ${codigos(doc)} e ${codigos(outro)}`
+            );
+        try {
+            await agora("cursorSemFechar", "linhaLonga");
+            await configurar("cursorSemFechar", false);
+            await agora("linhaLonga");
+            await configurar("variavelSemValor", true);
+            await agora("variavelSemValor", "linhaLonga");
+        } finally {
+            await configurar("cursorSemFechar", undefined);
+            await configurar("variavelSemValor", undefined);
+        }
+        await agora("cursorSemFechar", "linhaLonga");
+    });
+
+    test("formatar um código só com avisos continua funcionando", async () => {
+        const doc = await abrirTexto("Definir Cursor Cur_X;\nCur_X.AbrirCursor( );\nnX=1;");
+        await ate(() => codigos(doc).length === 1, "sem aviso ao abrir");
+        const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
+            "vscode.executeFormatDocumentProvider",
+            doc.uri,
+            { tabSize: 4, insertSpaces: false }
+        );
+        assert.ok(edits.length > 0);
+    });
+});
+
 suite("Formatar com erro (D1)", () => {
     /* O parser do formatador lê ">-" como um operador só. Quando ele aceitar (A2), trocar o exemplo. */
     const SO_O_FORMATADOR_RECUSA = "Se (nX>-1) nY=1;";

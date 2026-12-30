@@ -49,6 +49,72 @@
                     "default": "atual",
                     "scope": "resource",
                     "description": "Formatador usado em \"Formatar Documento\"."
+                },
+                "lsp.avisos.comentarioSemFechar": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Comentário com \"@\" que não fecha na mesma linha."
+                },
+                "lsp.avisos.linhaLonga": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Linha com mais de 255 caracteres. Aparece como informação, não como aviso."
+                },
+                "lsp.avisos.nomeParecido": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Provável erro de digitação: variável que não recebe valor, objeto sem \"Definir\" ou função desconhecida com o nome a uma letra de outro que existe no arquivo (ou de uma função nativa)."
+                },
+                "lsp.avisos.definirFaltando": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Cursor usado sem \"Definir Cursor\" e variável usada antes do \"Definir\" dela."
+                },
+                "lsp.avisos.tipoErrado": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Texto em variável Numero ou Data, número ou data em variável Alfa, e soma ou comparação de texto com número ou data. Só acusa quando o tipo dos dois lados é certo: valor escrito no código ou variável com \"Definir\"."
+                },
+                "lsp.avisos.cursorSemFechar": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Cursor aberto (\"AbrirCursor\" ou \"SQL_AbrirCursor\") que não é fechado em nenhum lugar do arquivo."
+                },
+                "lsp.avisos.variavelSemValor": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Variável lida que não recebe valor nem tem \"Definir\" no arquivo. Bom para regras por identificador. Em relatórios e telas acusa à toa, porque o valor costuma vir de outro fonte."
+                },
+                "lsp.avisos.funcaoSemDefinir": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Função que não está no arquivo nem é nativa. Acusa à toa quando ela está em outro arquivo."
+                },
+                "lsp.avisos.textoSemDefinir": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Variável sem \"Definir\" que recebe texto: sem ele, a variável é Numero. Em relatórios e telas acusa à toa, porque o \"Definir\" costuma estar em outro fonte."
+                },
+                "lsp.avisos.colunasDoCursor": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "Cursor usado com dois SELECT de quantidades de colunas diferentes."
+                },
+                "lsp.avisos.sqlSenior2": {
+                    "type": "boolean",
+                    "default": false,
+                    "scope": "resource",
+                    "description": "O que o SQL Senior 2 não aceita: JOIN, CASE, SELECT dentro do FROM, apelido de tabela ou de coluna e função do banco. Ligue só se as suas regras usam o SQL Senior 2, porque a extensão não tem como saber."
                 }
             }
         }

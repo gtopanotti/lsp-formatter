@@ -93,6 +93,8 @@ class Analisador {
     private readonly erros: ErroDeSintaxe[] = [];
     private readonly lugares_com_erro = new Set<number>();
     private pos = 0;
+    /* Maior que 0 dentro de "(" e na condição de Se e Enquanto */
+    private condicoes = 0;
     /* O que fecha cada bloco aberto até aqui: "}" ou "fim" */
     private readonly blocos: string[] = [];
     /* Por posição: quantos "}" e "Fim" dali em diante fecham blocos abertos antes dela */
@@ -377,7 +379,7 @@ class Analisador {
 
     private se(): Comando {
         const palavra = this.avancar();
-        const condicao = this.expressao_exigida();
+        const condicao = this.condicao();
         const corpo = this.corpo();
         const senao = this.e("senao") ? this.senao() : undefined;
         return no("se", [palavra, condicao, corpo, senao], { condicao, corpo, senao });
@@ -391,7 +393,7 @@ class Analisador {
 
     private enquanto(): Comando {
         const palavra = this.avancar();
-        const condicao = this.expressao_exigida();
+        const condicao = this.condicao();
         const corpo = this.corpo();
         return no("enquanto", [palavra, condicao, corpo], { condicao, corpo });
     }
@@ -530,6 +532,13 @@ class Analisador {
         return expressao;
     }
 
+    private condicao(): Expressao | undefined {
+        this.condicoes++;
+        const expressao = this.expressao_exigida();
+        this.condicoes--;
+        return expressao;
+    }
+
     private expressao(): Expressao | undefined {
         const esquerda = this.posfixa();
         return esquerda && this.binaria(esquerda, 0);
@@ -539,9 +548,13 @@ class Analisador {
     private binaria(esquerda: Expressao, minima: number): Expressao {
         for (;;) {
             const tok = this.atual;
+            const trocado = this.operador_do_sql();
             const precedencia =
-                tok.tipo === "operador" || tok.tipo === "reservada" ? PRECEDENCIA[tok.valor] : undefined;
+                trocado || tok.tipo === "operador" || tok.tipo === "reservada"
+                    ? PRECEDENCIA[trocado?.toLowerCase() ?? tok.valor]
+                    : undefined;
             if (precedencia === undefined || precedencia <= minima) return esquerda;
+            if (trocado) this.erro(`"${tok.texto}" só existe no SQL: aqui use "${trocado}"`, tok);
 
             const operador = this.avancar();
             const operando = this.comeca_atribuicao() ? undefined : this.posfixa();
@@ -549,6 +562,17 @@ class Analisador {
             const direita = operando && this.binaria(operando, precedencia);
             esquerda = no("binaria", [esquerda, operador, direita], { esquerda, operador, direita });
         }
+    }
+
+    /* "AND" ou "OR" no lugar de "E" ou "OU": lido como o operador, para dar só este erro. Tem de estar entre
+     * dois valores e fora do resto de um SQL que perdeu as aspas, que é onde ele estaria certo. */
+    private operador_do_sql(): "E" | "OU" | undefined {
+        const { tipo, valor } = this.atual;
+        if (tipo !== "nome" || (valor !== "and" && valor !== "or") || !this.condicoes) return undefined;
+        const { seguinte } = this;
+        if (seguinte.tipo !== "nome" && seguinte.tipo !== "numero" && seguinte.tipo !== "texto" && !this.e("(", seguinte))
+            return undefined;
+        return valor === "and" ? "E" : "OU";
     }
 
     /* Um valor e o que vem colado nele: ".campo", "[indice]", "(argumentos)", "++" */
@@ -588,7 +612,7 @@ class Analisador {
             return no("nome", [this.avancar()], { token: tok });
         if (this.e("(")) {
             const abre = this.avancar();
-            const expressao = this.expressao_exigida();
+            const expressao = this.condicao();
             return no("parenteses", [abre, expressao, this.exigir(")")], { expressao });
         }
         if (this.e("-") || this.e("+")) {

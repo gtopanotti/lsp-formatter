@@ -1,30 +1,13 @@
+import { FIM_DO_FROM, separar_sql } from "./partes_do_sql";
+
 /* Tabelas do FROM de um SELECT, como escritas e na ordem. Não usa o PSQLParser: ele não aceita todo
  * SQL que o banco aceita, e aqui basta o nome das tabelas. */
 export function tabelas_do_from(sql: string): string[] {
-    const partes = sql.match(PARTES_DO_SQL) ?? [];
+    const partes = separar_sql(sql);
     // * As tabelas de subconsulta só interessam quando a consulta de fora não tem nenhuma
     const de_fora = procurar(partes, true);
     return de_fora.length ? de_fora : procurar(partes, false);
 }
-
-/* Texto entre aspas, comentário, palavra (com ":" na frente se for variável da regra) ou sinal */
-const PARTES_DO_SQL =
-    /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/|:?[\p{L}_][\p{L}\p{N}_$#.]*|[^\s\p{L}_]/gu;
-
-const FIM_DO_FROM = new Set([
-    "where",
-    "group",
-    "order",
-    "having",
-    "union",
-    "intersect",
-    "minus",
-    "except",
-    "connect",
-    "start",
-    "for",
-    "select",
-]);
 
 /* Fora do FROM, esperando uma tabela ou depois de uma */
 type Ponto = "fora" | "tabela" | "depois";

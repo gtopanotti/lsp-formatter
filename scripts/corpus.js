@@ -9,6 +9,7 @@
  *   node scripts/corpus.js --salvar base      grava o retrato em .corpus/base/
  *   node scripts/corpus.js --comparar base    compara com .corpus/base/
  *   node scripts/corpus.js --erros            lista cada arquivo que não formata ou com erro no parser
+ *   node scripts/corpus.js --avisos linhaLonga  lista cada aviso de uma regra (src/sintaxe/regras.ts)
  *   node scripts/corpus.js --filtro BOLETOS   só arquivos cujo caminho contém o texto
  *   node scripts/corpus.js --novo             formatador novo contra o atual, arquivo a arquivo
  *
@@ -37,18 +38,26 @@ const { e_no, imprimir_original, percorrer } = require(path.join(SINTAXE, "arvor
 const { ler_tokens } = require(path.join(SINTAXE, "tokens"));
 const { listar_simbolos } = require(path.join(SINTAXE, "simbolos"));
 const { listar_dobras } = require(path.join(SINTAXE, "dobras"));
+const { listar_avisos } = require(path.join(SINTAXE, "avisos"));
+const { REGRAS } = require(path.join(SINTAXE, "regras"));
+
+/* Conta também as regras que vêm desligadas */
+const TODAS_AS_REGRAS = Object.fromEntries(Object.keys(REGRAS).map((regra) => [regra, true]));
 
 function args() {
     const a = process.argv.slice(2);
-    const opt = { salvar: null, comparar: null, erros: false, filtro: null, novo: false };
+    const opt = { salvar: null, comparar: null, erros: false, avisos: null, filtro: null, novo: false };
     for (let i = 0; i < a.length; i++) {
         if (a[i] == "--salvar") opt.salvar = a[++i];
         else if (a[i] == "--comparar") opt.comparar = a[++i];
         else if (a[i] == "--erros") opt.erros = true;
+        else if (a[i] == "--avisos") opt.avisos = a[++i];
         else if (a[i] == "--filtro") opt.filtro = a[++i];
         else if (a[i] == "--novo") opt.novo = true;
         else throw new Error("Opção desconhecida: " + a[i]);
     }
+    if (opt.avisos !== null && !(opt.avisos in REGRAS))
+        throw new Error("Regra desconhecida em --avisos. As que existem: " + Object.keys(REGRAS).join(", "));
     return opt;
 }
 
@@ -163,6 +172,7 @@ function processar(arquivo, base) {
         r.erros_sintaxe = ["!! " + e.message];
         r.dobras = [];
         r.dobra_invalida = e.message;
+        r.avisos = [];
     }
     return r;
 }
@@ -213,6 +223,13 @@ function ler_estrutura(texto, r) {
     const dobras = listar_dobras(texto, arvore);
     r.dobras = dobras.map((d) => `${d.tipo} ${d.inicio + 1}-${d.fim + 1}`);
     r.dobra_invalida = conferir_dobras(texto, dobras);
+
+    r.avisos = listar_avisos(texto, arvore, TODAS_AS_REGRAS).map(({ codigo, mensagem, inicio, fim }) => ({
+        regra: codigo,
+        linha: texto.slice(0, inicio).split("\n").length,
+        trecho: texto.slice(inicio, fim).split(/[\r\n]/)[0],
+        mensagem,
+    }));
 }
 
 /* O VS Code aceita uma dobra por linha e não aceita dobras cruzadas. Devolve o primeiro problema. */
@@ -258,6 +275,12 @@ function resumo(res) {
     const invalidas = res.filter((r) => r.dobra_invalida);
     console.log(`Dobras: ${total("dobras")}; ${invalidas.length} arquivo(s) com dobra inválida`);
     for (const r of invalidas.slice(0, 10)) console.log(`  ${r.arquivo}: ${r.dobra_invalida}`);
+    console.log("Avisos por regra:");
+    for (const [regra, ligada] of Object.entries(REGRAS)) {
+        const com = res.map((r) => r.avisos.filter((a) => a.regra == regra).length).filter((n) => n);
+        const quantos = String(com.reduce((s, n) => s + n, 0)).padStart(6);
+        console.log(`${quantos} em ${com.length} arquivo(s): ${regra}${ligada ? "" : " (vem desligada)"}`);
+    }
     const lentos = res.filter((r) => r.ms > 1000);
     if (lentos.length) console.log(`Mais de 1 s: ${lentos.map((r) => r.arquivo).join(", ")}`);
 
@@ -283,6 +306,23 @@ function salvar(nome, res) {
     console.log(`\nRetrato gravado em ${path.relative(RAIZ, dir)}`);
 }
 
+/* Os avisos de "lista" que não estão em "outra". A linha não conta, nem a que é citada na mensagem: os
+ * arquivos do corpus são editados e ela muda sozinha. */
+function avisos_a_mais(lista, outra) {
+    const chave = ({ regra, trecho, mensagem }) => [regra, trecho, mensagem.replace(/linha \d+/, "")].join("\n");
+    const vezes = new Map();
+    for (const a of outra) vezes.set(chave(a), (vezes.get(chave(a)) || 0) + 1);
+    return lista.filter((a) => {
+        const restam = vezes.get(chave(a)) || 0;
+        vezes.set(chave(a), restam - 1);
+        return restam <= 0;
+    });
+}
+
+function descrever_aviso({ arquivo, linha, regra, mensagem }) {
+    return `${arquivo}:${linha} ${regra}: ${mensagem}`;
+}
+
 function comparar(nome, res) {
     const dir = path.join(DIR_RETRATOS, nome);
     const indice = JSON.parse(fs.readFileSync(path.join(dir, "indice.json"), "utf8"));
@@ -293,6 +333,7 @@ function comparar(nome, res) {
 
     const regrediu = [], corrigiu = [], erro_mudou = [], saida_mudou = [], estrutura = [];
     const simbolos = [], sintaxe = [], dobras = [];
+    const apareceram = [], sumiram = [];
     const novos = [];
     for (const r of res) {
         const a = antes.get(r.absoluto);
@@ -326,6 +367,11 @@ function comparar(nome, res) {
         trocas("simbolos", simbolos);
         trocas("erros_sintaxe", sintaxe);
         trocas("dobras", dobras);
+        if (a.avisos) {
+            const anotar = (lista) => (aviso) => lista.push({ arquivo: r.arquivo, ...aviso });
+            avisos_a_mais(r.avisos, a.avisos).forEach(anotar(apareceram));
+            avisos_a_mais(a.avisos, r.avisos).forEach(anotar(sumiram));
+        }
     }
 
     const bloco = (titulo, lista) => {
@@ -342,6 +388,14 @@ function comparar(nome, res) {
     bloco("Símbolos na estrutura mudaram (até 5 por arquivo)", simbolos);
     bloco("Erros do parser em árvore mudaram (até 5 por arquivo)", sintaxe);
     bloco("Dobras mudaram (até 5 por arquivo)", dobras);
+    const bloco_de_avisos = (titulo, avisos) => {
+        const por_regra = {};
+        for (const { regra } of avisos) por_regra[regra] = (por_regra[regra] || 0) + 1;
+        const contagem = Object.entries(por_regra).map(([regra, n]) => `${regra} ${n}`).join(", ");
+        bloco(titulo + (contagem && ` (${contagem})`), avisos.map(descrever_aviso));
+    };
+    bloco_de_avisos("Avisos que apareceram", apareceram);
+    bloco_de_avisos("Avisos que sumiram", sumiram);
     if (novos.length) bloco("Arquivos novos no corpus", novos);
     if (antes.size) bloco("Arquivos que sumiram do corpus", [...antes.values()].map((r) => r.arquivo));
 }
@@ -518,6 +572,12 @@ async function main() {
                 `  ${r.arquivo}: ${r.erros_sintaxe.length} erro(s), ${r.erros_sintaxe[0] || ""}` +
                     (r.ida_e_volta ? "" : "; NÃO DEVOLVE O TEXTO ORIGINAL")
             );
+    }
+    if (opt.avisos) {
+        console.log(`\nAvisos da regra ${opt.avisos}:`);
+        for (const { arquivo, avisos } of res)
+            for (const a of avisos.filter((a) => a.regra == opt.avisos))
+                console.log("  " + descrever_aviso({ arquivo, ...a }));
     }
     if (opt.comparar) comparar(opt.comparar, res);
     if (opt.salvar) salvar(opt.salvar, res);

@@ -1,21 +1,22 @@
 import { Arvore } from "./arvore";
+import { listar_avisos } from "./avisos";
 import { Trecho } from "./ocorrencias";
+import { RegrasLigadas } from "./regras";
 
 /* Um aviso para o editor sublinhar */
 export interface Problema extends Trecho {
-    /* De onde veio: "sintaxe" ou, nas regras da linguagem, o nome da regra */
+    /* De onde veio: "sintaxe" ou, nos avisos das regras da linguagem, o nome da regra */
     codigo: string;
     mensagem: string;
+    /* Não é erro: o editor mostra como informação */
+    sugestao?: true;
 }
 
-/* Tudo o que há para avisar num fonte. Regra nova da linguagem entra aqui, com o código dela: o
- * editor mostra o que vier na lista. */
-export function listar_problemas(texto: string, arvore: Arvore): Problema[] {
-    return arvore.erros.map((e) => ({
-        codigo: "sintaxe",
-        mensagem: e.mensagem,
-        ...trecho_visivel(texto, e),
-    }));
+/* Tudo o que há para avisar num fonte: os erros de sintaxe e, depois deles, os avisos das regras da
+ * linguagem (regras.ts). O editor mostra o que vier na lista. */
+export function listar_problemas(texto: string, arvore: Arvore, ligadas?: RegrasLigadas): Problema[] {
+    const erros = arvore.erros.map((e) => ({ codigo: "sintaxe", ...e }));
+    return [...erros, ...listar_avisos(texto, arvore, ligadas)].map((p) => ({ ...p, ...trecho_visivel(texto, p) }));
 }
 
 const ULTIMA_PALAVRA_OU_SINAL = /(?:[\p{L}\p{N}_]+|\S)$/u;
