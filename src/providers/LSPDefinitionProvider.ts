@@ -1,15 +1,16 @@
 import * as vscode from "vscode";
 import { analisar } from "../sintaxe/analisar";
-import { Trecho, achar_definicao_de_funcao } from "../sintaxe/definicao";
+import { achar_definicao } from "../sintaxe/definicao";
+import { Trecho } from "../sintaxe/ocorrencias";
 
-/* Ctrl+clique, F12 e Alt+F12 no nome de uma função do próprio arquivo */
+/* Ctrl+clique, F12 e Alt+F12 em função, variável, cursor ou rótulo do próprio arquivo */
 export class LSPDefinitionProvider implements vscode.DefinitionProvider {
     provideDefinition(
         document: vscode.TextDocument,
         position: vscode.Position
     ): vscode.DefinitionLink[] {
         const arvore = analisar(document.getText());
-        const definicao = achar_definicao_de_funcao(arvore, document.offsetAt(position));
+        const definicao = achar_definicao(arvore, document.offsetAt(position));
         if (!definicao) return [];
 
         const to_range = (t: Trecho) =>

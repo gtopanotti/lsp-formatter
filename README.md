@@ -6,7 +6,9 @@ Tambem identifica e formata commandos SQL dentro da função ExecSql e quando id
 
 As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... Fim;`), as variáveis, os cursores e os rótulos de `VaPara` aparecem na **Estrutura do código** (Outline), no breadcrumb do editor e no `Ctrl+Shift+O`. O que é declarado dentro de uma função fica dentro dela, a variável mostra o tipo (`Alfa[10]`) e o cursor, as tabelas do `FROM`. Para ver só funções e cursores, desmarque as variáveis no menu `...` do painel.
 
-`Ctrl`+clique (ou `F12`) na chamada de uma função leva até a implementação dela no mesmo arquivo ou, se ela não estiver no arquivo, até o `Definir Funcao`.
+`Ctrl`+clique (ou `F12`) no nome de uma função leva até a implementação dela no mesmo arquivo ou, se ela não estiver no arquivo, até o `Definir Funcao`. Em variável e cursor, leva até o `Definir`; em `VaPara`, até o rótulo. Funciona também no `:variavel` dentro do SQL.
+
+`Shift`+`F12` lista todos os lugares do arquivo em que a função, a variável, o cursor ou o rótulo aparece, inclusive como `:variavel` no SQL.
 
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 

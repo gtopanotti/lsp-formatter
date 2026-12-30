@@ -275,3 +275,45 @@ suite("Ir para a definição da função (E2)", () => {
             assert.deepStrictEqual(await destinos(fonte, "Calcular", ocorrencia), [], `ocorrência ${ocorrencia}`);
     });
 });
+
+suite("Variável, cursor e rótulo: definição e referências (E2)", () => {
+    const fonte = [
+        "Definir Numero nCod;",
+        "Definir Cursor Cur_Cli;",
+        'Cur_Cli.SQL "SELECT NOME FROM CLIENTE \\',
+        '              WHERE COD = :nCod";',
+        "cur_cli.AbrirCursor();",
+        "Se (NCOD = 0) VaPara FimRegra;",
+        "FimRegra:",
+    ].join("\n");
+
+    const abrirFonte = () => vscode.workspace.openTextDocument({ language: "lsp", content: fonte });
+    const inicio = (r: vscode.Range) => [r.start.line, r.start.character];
+
+    async function definicao(linha: number, coluna: number) {
+        const doc = await abrirFonte();
+        const links = await vscode.commands.executeCommand<vscode.LocationLink[]>(
+            "vscode.executeDefinitionProvider",
+            doc.uri,
+            new vscode.Position(linha, coluna)
+        );
+        return links.map((l) => inicio(l.targetSelectionRange!));
+    }
+
+    test("F12 no :bind do SQL, no cursor e no VaPara", async () => {
+        assert.deepStrictEqual(await definicao(3, 29), [[0, 15]]);
+        assert.deepStrictEqual(await definicao(4, 2), [[1, 15]]);
+        assert.deepStrictEqual(await definicao(5, 23), [[6, 0]]);
+    });
+
+    test("Shift+F12 lista a declaração, os usos e o SQL", async () => {
+        const doc = await abrirFonte();
+        const locais = await vscode.commands.executeCommand<vscode.Location[]>(
+            "vscode.executeReferenceProvider",
+            doc.uri,
+            new vscode.Position(0, 16)
+        );
+        assert.deepStrictEqual(locais.map((l) => inicio(l.range)), [[0, 15], [3, 27], [5, 4]]);
+        assert.deepStrictEqual(locais.map((l) => doc.getText(l.range)), ["nCod", "nCod", "NCOD"]);
+    });
+});

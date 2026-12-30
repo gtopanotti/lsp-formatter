@@ -7,6 +7,7 @@ import { gerar_edicoes } from "./parsers/gerar_edicoes";
 import { cancelar_cursores_pendentes, preservar_cursores } from "./preservar_cursores";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
 import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider";
+import { LSPReferenceProvider } from "./providers/LSPReferenceProvider";
 
 export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(
@@ -15,6 +16,7 @@ export function activate(context: vscode.ExtensionContext) {
             new LSPDocumentSymbolProvider()
         ),
         vscode.languages.registerDefinitionProvider("lsp", new LSPDefinitionProvider()),
+        vscode.languages.registerReferenceProvider("lsp", new LSPReferenceProvider()),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
             provideDocumentFormattingEdits: formatar,
         }),
