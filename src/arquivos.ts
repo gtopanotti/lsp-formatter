@@ -3,15 +3,32 @@
 import * as vscode from "vscode";
 import { decodificar } from "./decodificar";
 
+/* As duas linguagens do package.json. A "lsp-pacote" é a mesma LSP, nos fontes dos pacotes que o ERP exporta. Eles são
+ * sempre Windows-1252, e a linguagem à parte é o que faz o VS Code abri-los assim sem adivinhar pelo conteúdo. */
+export const LINGUAGENS = ["lsp", "lsp-pacote"];
+
 const EXTENSAO = /\.lspt?$/i;
-/* A mesma coisa para o findFiles, que diferencia maiúsculas */
-const PADRAO = "**/*.{[lL][sS][pP],[lL][sS][pP][tT]}";
+/* Os fontes dos pacotes. São os "filenamePatterns" da "lsp-pacote" no package.json: mudou aqui, mudar lá. */
+const DE_PACOTE = [
+    /\.lsp\/rule\.txt$/i,
+    /\/formul[^/]*rios sgi\/(.+\/)?rule\.txt$/i,
+    /\/web services\/interno\/(.+\/)?rule\.txt$/i,
+    /\/impexp\/(.+\/)?(exp|imp)proc[^/]*\.txt$/i,
+];
+
+/* Para o findFiles, que diferencia maiúsculas. Só o nome do arquivo: a pasta aberta pode já estar dentro do pacote, e
+ * o caminho inteiro é conferido depois. */
+const PADRAO = `**/{${["*.lsp", "*.lspt", "rule.txt", "expproc*.txt", "impproc*.txt"].map(sem_maiusculas).join(",")}}`;
 
 /* Quantos arquivos são lidos ao mesmo tempo */
 const LEITURAS = 16;
 
 export function e_arquivo_lsp(uri: vscode.Uri): boolean {
-    return EXTENSAO.test(uri.path);
+    return EXTENSAO.test(uri.path) || DE_PACOTE.some((padrao) => padrao.test(uri.path));
+}
+
+export function e_lsp({ languageId }: vscode.TextDocument): boolean {
+    return LINGUAGENS.includes(languageId);
 }
 
 /* Para comparar endereços: só no Linux "Regra.lsp" e "regra.lsp" são dois arquivos */
@@ -22,8 +39,9 @@ export function chave(uri: vscode.Uri): string {
 
 /* Documento LSP em que se pode escrever, com ou sem arquivo. Fica de fora a versão antiga que o Git mostra na
  * comparação: repetiria os avisos e as funções do arquivo. */
-export function e_fonte_do_usuario({ languageId, uri }: vscode.TextDocument): boolean {
-    if (languageId !== "lsp") return false;
+export function e_fonte_do_usuario(documento: vscode.TextDocument): boolean {
+    if (!e_lsp(documento)) return false;
+    const { uri } = documento;
     return uri.scheme === "untitled" || vscode.workspace.fs.isWritableFileSystem(uri.scheme) === true;
 }
 
@@ -33,12 +51,18 @@ export async function listar_pastas_abertas(token: vscode.CancellationToken): Pr
     const listar = async (pasta: vscode.WorkspaceFolder) => {
         const padrao = new vscode.RelativePattern(pasta, PADRAO);
         try {
-            return await vscode.workspace.findFiles(padrao, excluidos_da_busca(pasta), undefined, token);
+            const achados = await vscode.workspace.findFiles(padrao, excluidos_da_busca(pasta), undefined, token);
+            return achados.filter(e_arquivo_lsp);
         } catch {
             return []; // * Pasta que não responde (ex.: de rede) não impede a busca nas outras
         }
     };
     return (await Promise.all((vscode.workspace.workspaceFolders ?? []).map(listar))).flat();
+}
+
+/* "*.lsp" vira "*.[lL][sS][pP]" */
+function sem_maiusculas(nome: string): string {
+    return nome.replace(/[a-z]/g, (letra) => `[${letra}${letra.toUpperCase()}]`);
 }
 
 /* O findFiles já respeita o "files.exclude", mas não o "search.exclude". Fica de fora o que depende de outro arquivo
@@ -53,7 +77,9 @@ function excluidos_da_busca(pasta: vscode.WorkspaceFolder): string | undefined {
 export async function listar_pasta(pasta: vscode.Uri): Promise<vscode.Uri[]> {
     try {
         const nomes = await vscode.workspace.fs.readDirectory(pasta);
-        return nomes.map(([nome]) => vscode.Uri.joinPath(pasta, nome)).filter(e_arquivo_lsp);
+        // * O pacote de uma regra é uma pasta "SARG170.LSP"
+        const arquivos = nomes.filter(([, tipo]) => !(tipo & vscode.FileType.Directory));
+        return arquivos.map(([nome]) => vscode.Uri.joinPath(pasta, nome)).filter(e_arquivo_lsp);
     } catch {
         return [];
     }

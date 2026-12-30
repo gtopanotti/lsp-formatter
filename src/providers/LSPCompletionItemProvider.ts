@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { e_lsp } from "../arquivos";
 import { escrever_assinatura } from "../sintaxe/funcoes";
 import { Nativa } from "../sintaxe/nativas";
 import { Sugestao, listar_palavras, listar_sugestoes } from "../sintaxe/sugestoes";
@@ -103,7 +104,7 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
         if (configurado === "currentDocument") return { palavras_do_texto: true, de_fora };
         for (const outro of vscode.workspace.textDocuments) {
             if (outro === document) continue;
-            if (outro.languageId !== document.languageId && configurado !== "allDocuments") continue;
+            if (!e_lsp(outro) && configurado !== "allDocuments") continue;
             for (const p of this.palavras_de(outro)) de_fora.add(p);
         }
         return { palavras_do_texto: true, de_fora };

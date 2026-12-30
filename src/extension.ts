@@ -1,5 +1,7 @@
 // 'use strict';
 import * as vscode from "vscode";
+import { LINGUAGENS } from "./arquivos";
+import { AvisoDeCodificacao } from "./aviso_de_codificacao";
 import { BuscaDoCorpo } from "./busca_do_corpo";
 import { IndiceDeFuncoes } from "./indice_de_funcoes";
 import { cancelar_cursores_pendentes } from "./preservar_cursores";
@@ -25,21 +27,19 @@ export function activate(context: vscode.ExtensionContext) {
         diagnosticos,
         indice,
         busca,
-        vscode.languages.registerDocumentSymbolProvider(
-            "lsp",
-            new LSPDocumentSymbolProvider()
-        ),
-        vscode.languages.registerDefinitionProvider("lsp", new LSPDefinitionProvider(busca)),
-        vscode.languages.registerReferenceProvider("lsp", new LSPReferenceProvider()),
-        vscode.languages.registerRenameProvider("lsp", new LSPRenameProvider()),
-        vscode.languages.registerDocumentHighlightProvider("lsp", new LSPDocumentHighlightProvider()),
-        vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
-        vscode.languages.registerHoverProvider("lsp", new LSPHoverProvider(busca)),
-        vscode.languages.registerSignatureHelpProvider("lsp", new LSPSignatureHelpProvider(busca), "(", ","),
-        vscode.languages.registerCompletionItemProvider("lsp", new LSPCompletionItemProvider(), ":", "."),
+        new AvisoDeCodificacao(),
+        vscode.languages.registerDocumentSymbolProvider(LINGUAGENS, new LSPDocumentSymbolProvider()),
+        vscode.languages.registerDefinitionProvider(LINGUAGENS, new LSPDefinitionProvider(busca)),
+        vscode.languages.registerReferenceProvider(LINGUAGENS, new LSPReferenceProvider()),
+        vscode.languages.registerRenameProvider(LINGUAGENS, new LSPRenameProvider()),
+        vscode.languages.registerDocumentHighlightProvider(LINGUAGENS, new LSPDocumentHighlightProvider()),
+        vscode.languages.registerFoldingRangeProvider(LINGUAGENS, new LSPFoldingRangeProvider()),
+        vscode.languages.registerHoverProvider(LINGUAGENS, new LSPHoverProvider(busca)),
+        vscode.languages.registerSignatureHelpProvider(LINGUAGENS, new LSPSignatureHelpProvider(busca), "(", ","),
+        vscode.languages.registerCompletionItemProvider(LINGUAGENS, new LSPCompletionItemProvider(), ":", "."),
         vscode.languages.registerWorkspaceSymbolProvider(new LSPWorkspaceSymbolProvider(indice)),
-        vscode.languages.registerDocumentFormattingEditProvider("lsp", formatador),
-        vscode.languages.registerDocumentRangeFormattingEditProvider("lsp", formatador),
+        vscode.languages.registerDocumentFormattingEditProvider(LINGUAGENS, formatador),
+        vscode.languages.registerDocumentRangeFormattingEditProvider(LINGUAGENS, formatador),
         vscode.commands.registerTextEditorCommand("lsp.formatarFuncao", (editor, edicao) =>
             formatador.formatar_funcao(editor, edicao)
         ),

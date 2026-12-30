@@ -11,7 +11,8 @@
         "Formatters"
     ],
     "activationEvents": [
-        "workspaceContains:**/*.{[lL][sS][pP],[lL][sS][pP][tT]}"
+        "workspaceContains:**/*.{[lL][sS][pP],[lL][sS][pP][tT]}",
+        "workspaceContains:**/{[rR]ule,[eE]xp[pP]roc*,[iI]mp[pP]roc*}.[tT][xX][tT]"
     ],
     "main": "./out/extension.js",
     "contributes": {
@@ -26,11 +27,36 @@
                     ".lspt"
                 ],
                 "configuration": "./language-configuration.json"
+            },
+            {
+                "id": "lsp-pacote",
+                "aliases": [
+                    "LSP (pacote do ERP)"
+                ],
+                "filenamePatterns": [
+                    "**/*.LSP/Rule.txt",
+                    "**/Formul*rios SGI/**/rule.txt",
+                    "**/Web Services/interno/**/Rule.txt",
+                    "**/ImpExp/**/ExpProc*.txt",
+                    "**/ImpExp/**/ImpProc*.txt"
+                ],
+                "configuration": "./language-configuration.json"
             }
         ],
+        "configurationDefaults": {
+            "[lsp-pacote]": {
+                "files.encoding": "windows1252",
+                "files.autoGuessEncoding": false
+            }
+        },
         "grammars": [
             {
                 "language": "lsp",
+                "scopeName": "text.lsp",
+                "path": "./syntaxes/lsp.tmLanguage.json"
+            },
+            {
+                "language": "lsp-pacote",
                 "scopeName": "text.lsp",
                 "path": "./syntaxes/lsp.tmLanguage.json"
             }
@@ -40,14 +66,14 @@
                 "command": "lsp.formatarFuncao",
                 "category": "LSP",
                 "title": "Formatar a Função Atual",
-                "enablement": "editorLangId == lsp && !editorReadonly"
+                "enablement": "editorLangId =~ /^lsp(-pacote)?$/ && !editorReadonly"
             }
         ],
         "menus": {
             "editor/context": [
                 {
                     "command": "lsp.formatarFuncao",
-                    "when": "editorLangId == lsp",
+                    "when": "editorLangId =~ /^lsp(-pacote)?$/",
                     "group": "1_modification@2"
                 }
             ]
