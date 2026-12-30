@@ -9,6 +9,7 @@ function informacao(fonte: string) {
     assert.ok(offset >= 0);
     const texto = fonte.replace("|", "");
     const achada = achar_informacao(texto, analisar(texto), offset);
+    if (achada?.de_fora !== undefined) return "de fora: " + achada.de_fora;
     if (!achada?.funcao) return achada?.declaracoes.join("\n");
     const { contrato } = achada.funcao;
     return (contrato ? contrato + "\n" : "") + escrever_assinatura(achada.funcao).texto;
@@ -17,7 +18,7 @@ function informacao(fonte: string) {
 suite("Informação do nome", () => {
     test("nativa: a assinatura, com o End", () => {
         assert.strictEqual(informacao("int|paraalfa(nX, aX);"), "IntParaAlfa(Numero Num_Origem, Alfa End Alfa_Destino)");
-        assert.strictEqual(informacao("Inventada|(nX);"), undefined);
+        assert.strictEqual(informacao("Inventada|(nX);"), "de fora: inventada");
     });
 
     test("função do arquivo: vale a implementação, mesmo com nome de nativa", () => {

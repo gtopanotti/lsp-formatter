@@ -64,27 +64,52 @@ export async function ler_do_disco(uri: vscode.Uri): Promise<string> {
     return decodificar(await vscode.workspace.fs.readFile(uri));
 }
 
-/* O texto como o usuário o vê: com o que ainda não foi salvo, se estiver aberto. Undefined se não puder ser lido. */
-export async function ler_texto(uri: vscode.Uri): Promise<string | undefined> {
+/* Textos já lidos do disco, pela chave do arquivo */
+export type TextosLidos = Map<string, string>;
+
+/* O texto como o usuário o vê: com o que ainda não foi salvo, se estiver aberto. Undefined se não puder ser lido.
+ * O que estiver em "lidos" não é lido do disco de novo, e o que for lido entra lá. */
+export async function ler_texto(uri: vscode.Uri, lidos?: TextosLidos): Promise<string | undefined> {
     const procurada = chave(uri);
     const aberto = vscode.workspace.textDocuments.find((documento) => chave(documento.uri) === procurada);
     if (aberto) return aberto.getText();
     try {
-        return await ler_do_disco(uri);
+        const texto = lidos?.get(procurada) ?? (await ler_do_disco(uri));
+        lidos?.set(procurada, texto);
+        return texto;
     } catch {
         return undefined; // * Apagado ou sem permissão
     }
 }
 
+/* O que "tirar" devolve do texto de cada arquivo LSP que está direto na pasta, na ordem dela. Fica de fora o arquivo
+ * "menos" e aquele de que não se tira nada. Cancelado, devolve uma lista incompleta. */
+export async function ler_pasta<T>(
+    pasta: vscode.Uri,
+    menos: vscode.Uri,
+    tirar: (uri: vscode.Uri, texto: string) => T | undefined,
+    token?: vscode.CancellationToken,
+    lidos?: TextosLidos
+): Promise<T[]> {
+    const arquivos = (await listar_pasta(pasta)).filter((uri) => chave(uri) !== chave(menos));
+    const tirados = new Map<vscode.Uri, T>();
+    await ler_varios(arquivos, token, async (uri) => {
+        const texto = await ler_texto(uri, lidos);
+        const tirado = texto === undefined ? undefined : tirar(uri, texto);
+        if (tirado !== undefined) tirados.set(uri, tirado);
+    });
+    return arquivos.flatMap((uri) => (tirados.has(uri) ? [tirados.get(uri)!] : []));
+}
+
 /* Faz a leitura de cada item, poucas ao mesmo tempo. Cancelado, não começa as que faltam. */
 export async function ler_varios<T>(
     itens: Iterable<T>,
-    token: vscode.CancellationToken,
+    token: vscode.CancellationToken | undefined,
     ler: (item: T) => Promise<void>
 ): Promise<void> {
     const fila = itens[Symbol.iterator]();
     const trabalhar = async () => {
-        while (!token.isCancellationRequested) {
+        while (!token?.isCancellationRequested) {
             const proximo = fila.next();
             if (proximo.done) return;
             await ler(proximo.value);

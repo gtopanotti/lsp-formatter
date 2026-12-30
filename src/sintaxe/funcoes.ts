@@ -4,7 +4,7 @@ import { Ocorrencia } from "./ocorrencias";
 import { tipo_legivel } from "./simbolos";
 import { Token } from "./tokens";
 
-/* Função do próprio arquivo ou nativa, com o que há para mostrar dela */
+/* Função do próprio arquivo, de outro arquivo ou nativa, com o que há para mostrar dela */
 export interface FuncaoConhecida {
     nome: string;
     nativa: boolean;
@@ -14,6 +14,8 @@ export interface FuncaoConhecida {
     url?: string;
     /* Na do arquivo, os comentários logo acima dela */
     contrato?: string;
+    /* Na de outro arquivo, o caminho dele a partir da pasta do documento */
+    arquivo?: string;
 }
 
 /* A função com esse nome (em minúsculas), dadas as ocorrências do fonte. A do arquivo vale mais que a

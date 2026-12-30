@@ -6,7 +6,7 @@ Tambem identifica e formata commandos SQL dentro da função ExecSql e quando id
 
 As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... Fim;`), as variáveis, os cursores e os rótulos de `VaPara` aparecem na **Estrutura do código** (Outline), no breadcrumb do editor e no `Ctrl+Shift+O`. O que é declarado dentro de uma função fica dentro dela, a variável mostra o tipo (`Alfa[10]`) e o cursor, as tabelas do `FROM`. Para ver só funções e cursores, desmarque as variáveis no menu `...` do painel.
 
-`Ctrl`+clique (ou `F12`) no nome de uma função leva até a implementação dela no mesmo arquivo ou, se ela não estiver no arquivo, até o `Definir Funcao`. Em variável e cursor, leva até o `Definir`; em `VaPara`, até o rótulo. Funciona também no `:variavel` dentro do SQL.
+`Ctrl`+clique (ou `F12`) no nome de uma função leva até a implementação dela, mesmo que esteja **em outro arquivo**. A procura segue esta ordem e para no primeiro lugar em que achar: o próprio arquivo, os outros da mesma pasta e as pastas acima, uma a uma, até a que está aberta no VS Code. Se houver mais de uma implementação na mesma pasta, aparecem todas para escolher. Função que só existe na pasta de outra tela não é aberta: nesse caso, ou se ela não estiver em lugar nenhum, o destino é o `Definir Funcao` do arquivo. Em variável e cursor, leva até o `Definir`; em `VaPara`, até o rótulo. Funciona também no `:variavel` dentro do SQL.
 
 `Shift`+`F12` lista todos os lugares do arquivo em que a função, a variável, o cursor ou o rótulo aparece, inclusive como `:variavel` no SQL.
 
@@ -18,7 +18,7 @@ O renomear é recusado, com o motivo, quando poderia estragar a regra: nome que 
 
 `Ctrl`+`T` **procura uma função em todos os arquivos** `.lsp` e `.lspt` das pastas abertas no VS Code, sem precisar abrir nenhum. Bastam algumas letras do nome, na ordem (`grped` acha `GravarPedido`), e uma segunda palavra filtra pela pasta ou pelo arquivo (`gravar vendas`), que aparecem ao lado do nome. Só entra onde a função está implementada, não o `Definir Funcao`. O que está aberto conta com o que ainda não foi salvo, e o que estiver em `files.exclude` ou `search.exclude` fica de fora.
 
-Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela; sobre uma variável ou um cursor, o tipo do `Definir`. Sobre uma coluna de cursor (`Cur_X.CodEmp`), o que o `SELECT` traz nela e de quais tabelas.
+Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela, e o mesmo para a que só está em outro arquivo, com o nome dele; sobre uma variável ou um cursor, o tipo do `Definir`. Sobre uma coluna de cursor (`Cur_X.CodEmp`), o que o `SELECT` traz nela e de quais tabelas.
 
 Ao digitar `(` ou `,` numa chamada, a **ajuda de parâmetros** mostra em qual deles o cursor está e quais são de saída. `Ctrl`+`Shift`+`Espaço` abre de novo.
 

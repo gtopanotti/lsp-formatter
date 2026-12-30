@@ -8,6 +8,8 @@ import { dimensoes_legiveis } from "./simbolos";
 export interface Informacao {
     origem: Trecho;
     funcao?: FuncaoConhecida;
+    /* O nome, em minúsculas, da função que não é nativa nem está neste fonte: pode estar em outro arquivo */
+    de_fora?: string;
     /* Variável, cursor ou parâmetro, como foi declarado: "Definir Alfa aNome[10]". Regra real chega a
      * declarar a mesma variável de dois jeitos. No campo de lista ou de tabela, o tipo; na coluna de
      * cursor, o SELECT dela. */
@@ -29,7 +31,7 @@ export function achar_informacao(texto: string, arvore: Arvore, offset: number):
     const origem = { inicio, fim };
     if (especie === "funcao") {
         const funcao = achar_funcao(texto, achadas.todas, valor);
-        return funcao && { origem, funcao, declaracoes: [] };
+        return { origem, funcao, de_fora: funcao ? undefined : valor, declaracoes: [] };
     }
 
     const declaracoes = achadas.todas.flatMap(({ papel, declarada }) => {

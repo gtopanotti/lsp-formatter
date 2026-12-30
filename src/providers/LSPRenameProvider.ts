@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { chave, ler_texto, listar_pasta } from "../arquivos";
+import { ler_pasta } from "../arquivos";
 import { Vizinho, avisar_outros_arquivos } from "../sintaxe/fora_do_arquivo";
 import { Alvo, achar_alvo, renomear } from "../sintaxe/renomear";
 
@@ -37,10 +37,8 @@ async function avisar(document: vscode.TextDocument, texto: string, alvo: Alvo) 
 /* Os outros arquivos LSP da mesma pasta, com o que ainda não foi salvo nos que estão abertos */
 async function ler_vizinhos({ uri }: vscode.TextDocument): Promise<Vizinho[]> {
     if (uri.scheme !== "file") return [];
-    const arquivos = await listar_pasta(vscode.Uri.joinPath(uri, ".."));
-    const ler = async (arquivo: vscode.Uri): Promise<Vizinho[]> => {
-        const texto = await ler_texto(arquivo);
-        return texto === undefined ? [] : [{ nome: path.basename(arquivo.fsPath), texto }];
-    };
-    return (await Promise.all(arquivos.filter((a) => chave(a) !== chave(uri)).map(ler))).flat();
+    return ler_pasta(vscode.Uri.joinPath(uri, ".."), uri, (arquivo, texto) => ({
+        nome: path.basename(arquivo.fsPath),
+        texto,
+    }));
 }

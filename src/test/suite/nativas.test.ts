@@ -1,5 +1,6 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
+import { BuscaDoCorpo } from "../../busca_do_corpo";
 import { LSPSignatureHelpProvider } from "../../providers/LSPSignatureHelpProvider";
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -111,15 +112,17 @@ suite("Ajuda de parâmetros (I1)", () => {
     /* O comando do VS Code pede sempre como se fosse pelo atalho, e não pela tecla */
     test("a vírgula digitada no SQL não abre a ajuda, mas não fecha a que está aberta", async () => {
         const { doc, pos } = await abrir('ExecSqlEx("UPDATE T SET A = 1,|');
+        const busca = new BuscaDoCorpo();
         const pedir = (isRetrigger: boolean) =>
-            new LSPSignatureHelpProvider().provideSignatureHelp(doc, pos, new vscode.CancellationTokenSource().token, {
+            new LSPSignatureHelpProvider(busca).provideSignatureHelp(doc, pos, new vscode.CancellationTokenSource().token, {
                 triggerKind: vscode.SignatureHelpTriggerKind.TriggerCharacter,
                 triggerCharacter: ",",
                 isRetrigger,
                 activeSignatureHelp: undefined,
             });
-        assert.strictEqual(pedir(false), undefined);
-        assert.strictEqual(pedir(true)?.activeParameter, 0);
+        assert.strictEqual(await pedir(false), undefined);
+        assert.strictEqual((await pedir(true))?.activeParameter, 0);
+        busca.dispose();
     });
 });
 

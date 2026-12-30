@@ -1,6 +1,6 @@
 import * as assert from "assert";
 import { analisar } from "../../sintaxe/analisar";
-import { achar_definicao } from "../../sintaxe/definicao";
+import { achar_definicao, achar_implementacoes } from "../../sintaxe/definicao";
 import { achar_ocorrencias, listar_ocorrencias } from "../../sintaxe/ocorrencias";
 
 /* Offset do meio da n-ésima ocorrência do nome no texto, contando como o editor: diferencia
@@ -143,6 +143,45 @@ suite("Ocorrências: função e rótulo", () => {
     test("VaPara leva ao rótulo", () => {
         assert.deepStrictEqual(definicao(FONTE, "Fim_Regra"), [5]);
         assert.deepStrictEqual(referencias(FONTE, "fim_regra"), [2, 5]);
+    });
+});
+
+suite("Função com o corpo em outro arquivo", () => {
+    /* O nome da função que falta procurar em outro arquivo */
+    const sem_corpo = (texto: string, nome: string, ocorrencia = 1) =>
+        achar_definicao(analisar(texto), offset_de(texto, nome, ocorrencia))?.sem_corpo;
+
+    test("só a função que não é nativa nem tem o corpo no fonte", () => {
+        assert.strictEqual(sem_corpo("Registrar();", "Registrar"), "registrar");
+        assert.strictEqual(sem_corpo("Definir Funcao Registrar();\nRegistrar();", "Registrar", 1), "registrar");
+        assert.strictEqual(sem_corpo("Definir Funcao Registrar();\nRegistrar();", "Registrar", 2), "registrar");
+        assert.strictEqual(sem_corpo("Registrar();\nFuncao Registrar(); { }", "Registrar"), undefined);
+        assert.strictEqual(sem_corpo("Mensagem(Erro, aMsg);", "Mensagem"), undefined);
+        assert.strictEqual(sem_corpo("Definir Funcao Mensagem();\nMensagem();", "Mensagem", 2), "mensagem");
+        for (const [texto, nome] of [
+            ["Registrar = 1;", "Registrar"],
+            ["Cur_X.Registrar();", "Registrar"],
+            ["@ Registrar(); @", "Registrar"],
+            ["VaPara Registrar;", "Registrar"],
+            ["Se (nX = 1) { }", "Se"],
+        ])
+            assert.strictEqual(sem_corpo(texto, nome), undefined, texto);
+    });
+
+    test("o corpo no texto do outro arquivo: todos os que tem, com a função inteira", () => {
+        const texto = "Definir Funcao Registrar();\nRegistrar();\nFuncao /* x */ REGISTRAR(Numero nP); { nX = nP; }\nFuncao Registrar(); Inicio Fim;";
+        assert.deepStrictEqual(
+            achar_implementacoes(texto, "registrar").map(({ trecho, nome }) => [
+                texto.slice(trecho.inicio, trecho.fim),
+                texto.slice(nome.inicio, nome.fim),
+            ]),
+            [
+                ["Funcao /* x */ REGISTRAR(Numero nP); { nX = nP; }", "REGISTRAR"],
+                ["Funcao Registrar(); Inicio Fim;", "Registrar"],
+            ]
+        );
+        assert.deepStrictEqual(achar_implementacoes("Definir Funcao Registrar();\nRegistrar();\nFuncao RegistrarTudo(); { }", "registrar"), []);
+        assert.deepStrictEqual(achar_implementacoes("Funcao Registrar(", "registrar").length, 1);
     });
 });
 
