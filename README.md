@@ -6,6 +6,8 @@ Tambem identifica e formata commandos SQL dentro da função ExecSql e quando id
 
 As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... Fim;`) aparecem na **Estrutura do código** (Outline), no breadcrumb do editor e no `Ctrl+Shift+O`. Funções dentro de comentário ficam de fora.
 
+`Ctrl`+clique (ou `F12`) na chamada de uma função leva até a implementação dela no mesmo arquivo ou, se ela não estiver no arquivo, até o `Definir Funcao`.
+
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 
 ![screenshot 2](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-2.gif)

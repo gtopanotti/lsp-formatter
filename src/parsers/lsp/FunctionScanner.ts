@@ -69,7 +69,10 @@ function block_delta(tokens: PosToken[], i: number) {
 }
 
 export function scan_functions(text: string): LSPFunctionSymbol[] {
-    const tokens = tokenize(text);
+    return functions_of(text, tokenize(text));
+}
+
+function functions_of(text: string, tokens: PosToken[]): LSPFunctionSymbol[] {
     const result: LSPFunctionSymbol[] = [];
 
     let i = 0;
@@ -139,4 +142,60 @@ export function scan_functions(text: string): LSPFunctionSymbol[] {
         i = Math.max(j, i + 1);
     }
     return result;
+}
+
+export interface LSPOffsetRange {
+    start: number;
+    end: number;
+}
+
+export interface LSPFunctionDefinition {
+    /* Nome da função na posição consultada */
+    origin: LSPOffsetRange;
+    /* Implementações com esse nome; sem nenhuma no fonte, os "Definir Funcao" */
+    targets: { range: LSPOffsetRange; name: LSPOffsetRange }[];
+}
+
+/* Definição da função cujo nome está no offset: numa chamada "X(...)", no "Definir Funcao X"
+ * ou na própria implementação. Devolve null se ali não há nome de função do fonte. */
+export function find_function_definition(
+    text: string,
+    offset: number
+): LSPFunctionDefinition | null {
+    const tokens = tokenize(text);
+    const i = tokens.findIndex(
+        (t) => t.type == "var" && t.start <= offset && offset <= t.end
+    );
+    if (i < 0) return null;
+
+    // * Variável ou campo pode ter o mesmo nome de uma função: só conta com "(" depois e sem "." antes
+    const declared = is_word(tokens[i - 1], "funcao");
+    const called = is_punc(tokens[i + 1], "(") && !is_punc(tokens[i - 1], ".");
+    if (!declared && !called) return null;
+
+    const name = String(tokens[i].value).toLowerCase();
+    let targets = functions_of(text, tokens)
+        .filter((f) => f.name.toLowerCase() == name)
+        .map((f) => ({
+            range: { start: f.start, end: f.end },
+            name: { start: f.nameStart, end: f.nameEnd },
+        }));
+
+    if (!targets.length) {
+        targets = tokens
+            .filter(
+                (t, j) =>
+                    t.type == "var" &&
+                    String(t.value).toLowerCase() == name &&
+                    is_word(tokens[j - 1], "funcao") &&
+                    is_word(tokens[j - 2], "definir")
+            )
+            .map((t) => {
+                const range = { start: t.start, end: t.end };
+                return { range, name: range };
+            });
+    }
+    if (!targets.length) return null;
+
+    return { origin: { start: tokens[i].start, end: tokens[i].end }, targets };
 }

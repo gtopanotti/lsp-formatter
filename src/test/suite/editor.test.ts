@@ -130,3 +130,51 @@ suite("Estrutura do código", () => {
         assert.deepStrictEqual(simbolos.map((s) => s.name), ["Calcular", "Outra"]);
     });
 });
+
+suite("Ir para a definição da função (E2)", () => {
+    /* Linhas de destino ao pedir a definição no meio da n-ésima ocorrência do nome */
+    async function destinos(fonte: string, nome: string, ocorrencia: number) {
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: fonte });
+        let offset = -1;
+        for (let i = 0; i < ocorrencia; i++) offset = fonte.indexOf(nome, offset + 1);
+        assert.ok(offset >= 0, `não achei ${nome} no fonte`);
+        const links = await vscode.commands.executeCommand<vscode.LocationLink[]>(
+            "vscode.executeDefinitionProvider",
+            doc.uri,
+            doc.positionAt(offset + 1)
+        );
+        return links.map((l) => {
+            assert.strictEqual(l.targetUri.toString(), doc.uri.toString());
+            return l.targetSelectionRange.start.line;
+        });
+    }
+
+    const fonte = [
+        "Definir Funcao Calcular(Numero pVal);",
+        "Definir Funcao Externa();",
+        "CALCULAR(1);",
+        "Externa();",
+        '@ Calcular(1) @ aX = "Calcular(1)";',
+        "Calcular = 1;",
+        "Cur.Calcular();",
+        "Funcao Calcular(Numero pVal);",
+        "{ nX = pVal; }",
+    ].join("\n");
+
+    test("a chamada leva à implementação, sem diferenciar maiúsculas", async () => {
+        assert.deepStrictEqual(await destinos(fonte, "CALCULAR", 1), [7]);
+    });
+
+    test("o Definir Funcao leva à implementação", async () => {
+        assert.deepStrictEqual(await destinos(fonte, "Calcular", 1), [7]);
+    });
+
+    test("sem implementação no arquivo, leva ao Definir Funcao", async () => {
+        assert.deepStrictEqual(await destinos(fonte, "Externa", 2), [1]);
+    });
+
+    test("comentário, string, variável e método com o mesmo nome não levam a lugar nenhum", async () => {
+        for (const ocorrencia of [2, 3, 4, 5])
+            assert.deepStrictEqual(await destinos(fonte, "Calcular", ocorrencia), [], `ocorrência ${ocorrencia}`);
+    });
+});
