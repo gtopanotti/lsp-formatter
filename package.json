@@ -41,7 +41,8 @@
         "pretest": "npm run compile && npm run lint",
         "lint": "eslint src --ext ts",
         "test": "node ./out/test/runTest.js",
-        "corpus": "npm run compile && node scripts/corpus.js"
+        "corpus": "npm run compile && node scripts/corpus.js",
+        "publicar": "node scripts/publicar.js"
     },
     "devDependencies": {
         "@types/glob": "^8.1.0",
