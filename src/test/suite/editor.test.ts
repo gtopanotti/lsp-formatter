@@ -317,3 +317,43 @@ suite("Variável, cursor e rótulo: definição e referências (E2)", () => {
         assert.deepStrictEqual(locais.map((l) => doc.getText(l.range)), ["nCod", "nCod", "NCOD"]);
     });
 });
+
+suite("Destaque das ocorrências sob o cursor (E3)", () => {
+    const fonte = [
+        /* 0 */ "Definir Numero nCod;",
+        /* 1 */ "Cur_Cli.SQL \"SELECT NOME FROM CLIENTE WHERE NOME <> ' ' AND COD = :nCod\";",
+        /* 2 */ "Se (NCOD = 0) nX = 1; @ nCod @",
+        /* 3 */ "Funcao Calcular(Numero nCod); { nX = nCod; }",
+        /* 4 */ "Definir Numero nY;",
+    ].join("\n");
+
+    /* Linha e texto de cada destaque, com o cursor no meio da n-ésima ocorrência do nome */
+    async function destaques(nome: string, ocorrencia = 1) {
+        const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: fonte });
+        let offset = -1;
+        for (let i = 0; i < ocorrencia; i++) offset = fonte.indexOf(nome, offset + 1);
+        assert.ok(offset >= 0, `não achei ${nome} no fonte`);
+        const achados = await vscode.commands.executeCommand<vscode.DocumentHighlight[]>(
+            "vscode.executeDocumentHighlights",
+            doc.uri,
+            doc.positionAt(offset + 1)
+        );
+        return achados.map((d) => `${d.range.start.line} ${doc.getText(d.range)}`);
+    }
+
+    test("variável: sem diferenciar maiúsculas, com o SQL e sem o comentário e o parâmetro", async () => {
+        const esperado = ["0 nCod", "1 nCod", "2 NCOD"];
+        assert.deepStrictEqual(await destaques("nCod", 1), esperado);
+        assert.deepStrictEqual(await destaques("nCod", 2), esperado); // * a partir do ":nCod"
+        assert.deepStrictEqual(await destaques("NCOD"), esperado);
+    });
+
+    test("parâmetro: só dentro da função dele", async () => {
+        assert.deepStrictEqual(await destaques("nCod", 4), ["3 nCod", "3 nCod"]);
+    });
+
+    test("palavra-chave e coluna do SQL continuam com o destaque por texto do VS Code", async () => {
+        assert.deepStrictEqual(await destaques("Definir"), ["0 Definir", "4 Definir"]);
+        assert.deepStrictEqual(await destaques("NOME"), ["1 NOME", "1 NOME"]);
+    });
+});

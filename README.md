@@ -10,6 +10,8 @@ As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... 
 
 `Shift`+`F12` lista todos os lugares do arquivo em que a função, a variável, o cursor ou o rótulo aparece, inclusive como `:variavel` no SQL.
 
+Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem diferenciar maiúsculas e sem misturar com a variável de mesmo nome de outra função.
+
 ![screenshot 1](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-1.gif)
 
 ![screenshot 2](https://raw.githubusercontent.com/gtopanotti/lsp-formatter/master/images/format-2.gif)
