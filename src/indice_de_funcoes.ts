@@ -78,7 +78,9 @@ export class IndiceDeFuncoes implements vscode.Disposable {
         const disco = workspace.createFileSystemWatcher("**");
         return [
             disco,
-            disco.onDidChange(mudou),
+            // * Apagado e criado de novo em seguida, o arquivo vem como alterado; se uma busca o listou enquanto faltava, ele
+            // * não está no índice
+            disco.onDidChange((uri) => (e_arquivo_lsp(uri) && !this.arquivos.has(chave(uri)) ? mudou_a_lista() : mudou())),
             disco.onDidDelete(mudou),
             disco.onDidCreate(async (uri) => {
                 if (e_arquivo_lsp(uri) || (await e_pasta(uri))) mudou_a_lista();
