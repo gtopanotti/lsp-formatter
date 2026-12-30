@@ -12,6 +12,10 @@ As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... 
 
 Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem diferenciar maiúsculas e sem misturar com a variável de mesmo nome de outra função.
 
+`F2` **renomeia** a variável, o cursor, a lista, a tabela, o parâmetro, a função ou o rótulo em todos esses lugares, inclusive no `:variavel` do SQL. Comentários e outros textos ficam como estão. Só vale para o próprio arquivo: se outro da mesma pasta usa a função, ou se o valor da variável vem de fora, um aviso diz isso.
+
+O renomear é recusado, com o motivo, quando poderia estragar a regra: nome que já existe e se misturaria com o renomeado, variável sem `Definir` ou do ERP, função com o corpo em outro arquivo, arquivo com erro de sintaxe. No `SQL_DefinirComando`, o `:nome` ligado por `SQL_DefinirInteiro(h, "nome", nValor)` e parecidos não é a variável e não muda.
+
 Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela; sobre uma variável ou um cursor, o tipo do `Definir`. Sobre uma coluna de cursor (`Cur_X.CodEmp`), o que o `SELECT` traz nela e de quais tabelas.
 
 Ao digitar `(` ou `,` numa chamada, a **ajuda de parâmetros** mostra em qual deles o cursor está e quais são de saída. `Ctrl`+`Shift`+`Espaço` abre de novo.

@@ -12,6 +12,7 @@ import { LSPDocumentSymbolProvider } from "./providers/LSPDocumentSymbolProvider
 import { LSPFoldingRangeProvider } from "./providers/LSPFoldingRangeProvider";
 import { LSPHoverProvider } from "./providers/LSPHoverProvider";
 import { LSPReferenceProvider } from "./providers/LSPReferenceProvider";
+import { LSPRenameProvider } from "./providers/LSPRenameProvider";
 import { LSPSignatureHelpProvider } from "./providers/LSPSignatureHelpProvider";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -24,6 +25,7 @@ export function activate(context: vscode.ExtensionContext) {
         ),
         vscode.languages.registerDefinitionProvider("lsp", new LSPDefinitionProvider()),
         vscode.languages.registerReferenceProvider("lsp", new LSPReferenceProvider()),
+        vscode.languages.registerRenameProvider("lsp", new LSPRenameProvider()),
         vscode.languages.registerDocumentHighlightProvider("lsp", new LSPDocumentHighlightProvider()),
         vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
         vscode.languages.registerHoverProvider("lsp", new LSPHoverProvider()),
