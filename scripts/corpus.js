@@ -21,6 +21,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const os = require("os");
+const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
 
 const RAIZ = path.join(__dirname, "..");
 const OUT = path.join(RAIZ, "out", "parsers");
@@ -163,6 +165,29 @@ function processar(arquivo, base) {
         r.dobra_invalida = e.message;
     }
     return r;
+}
+
+/* O mesmo que processar um por um, na mesma ordem, dividido entre algumas threads: cada arquivo não depende
+ * dos outros. A divisão é intercalada para os arquivos grandes, que são vizinhos, não caírem na mesma. */
+async function processar_todos(arquivos) {
+    const threads = Math.max(1, Math.min(4, os.cpus().length >> 1));
+    const res = new Array(arquivos.length);
+    const rodar = (parte) =>
+        new Promise((ok, falhou) => {
+            const minha = arquivos.map((_, i) => i).filter((i) => i % threads == parte);
+            const w = new Worker(__filename, { workerData: minha.map((i) => arquivos[i]) });
+            let recebido = false;
+            w.on("message", (lista) => {
+                lista.forEach((r, k) => (res[minha[k]] = r));
+                recebido = true;
+            });
+            w.on("error", falhou);
+            w.on("exit", (codigo) =>
+                recebido ? ok() : falhou(new Error("Uma thread do corpus terminou sem resultado: " + codigo))
+            );
+        });
+    await Promise.all(Array.from({ length: threads }, (_, parte) => rodar(parte)));
+    return res;
 }
 
 /* Parser em árvore (src/sintaxe): a árvore tem de devolver o texto original, e os símbolos entram
@@ -460,7 +485,7 @@ function comparar_com_o_novo(arquivos) {
     for (const [c, lista] of Object.entries(categorias).sort((x, y) => y[1].length - x[1].length)) bloco(c, lista, 15);
 }
 
-function main() {
+async function main() {
     const opt = args();
     const cfg = config();
     let arquivos = [];
@@ -477,7 +502,7 @@ function main() {
 
     if (opt.novo) return comparar_com_o_novo(arquivos);
 
-    const res = arquivos.map(([a, base]) => processar(a, base));
+    const res = await processar_todos(arquivos);
     resumo(res);
 
     if (opt.erros) {
@@ -498,4 +523,9 @@ function main() {
     if (opt.salvar) salvar(opt.salvar, res);
 }
 
-main();
+if (isMainThread)
+    main().catch((e) => {
+        console.error(e);
+        process.exit(1);
+    });
+else parentPort.postMessage(workerData.map(([a, base]) => processar(a, base)));
