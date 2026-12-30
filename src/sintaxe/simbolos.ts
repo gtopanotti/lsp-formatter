@@ -1,6 +1,7 @@
 import { Arvore, CursorSql, Definir, Funcao, No, Rotulo, Variavel, e_no, percorrer } from "./arvore";
+import { texto_do_sql } from "./partes_do_sql";
 import { tabelas_do_from } from "./tabelas_do_from";
-import { Token, conteudo_do_texto, reservada_legivel } from "./tokens";
+import { Token, reservada_legivel } from "./tokens";
 
 /* O que aparece na estrutura do código. "variavel" é alfa, numero ou data; "constante", a mesma
  * coisa com o prefixo "C_"; "servico", todo tipo com ponto ("interno.com.senior..."). */
@@ -135,11 +136,7 @@ function detalhar_cursores(sqls: { escopo: Escopo; comando: CursorSql }[]) {
         const { objeto } = comando.alvo;
         if (objeto.tipo !== "nome") continue;
 
-        const textos: string[] = [];
-        percorrer(comando.sql, (e) => {
-            if (!e_no(e) && e.tipo === "texto") textos.push(conteudo_do_texto(e));
-        });
-        const lidas = tabelas_do_from(textos.join(" "));
+        const lidas = tabelas_do_from(texto_do_sql(comando.sql));
         for (const cursor of achar_cursor(escopo, objeto.token.valor))
             tabelas.set(cursor, [...(tabelas.get(cursor) ?? []), ...lidas]);
     }

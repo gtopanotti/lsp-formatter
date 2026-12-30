@@ -2,6 +2,7 @@ import { analisar } from "./analisar";
 import { Arvore, No, e_no, percorrer } from "./arvore";
 import { achar_chamada } from "./chamada";
 import { achar_funcao, escrever_assinatura, ler_parametro } from "./funcoes";
+import { MembroDoObjeto, Objeto, ler_objeto, listar_membros } from "./membros";
 import { Nativa, listar_nativas } from "./nativas";
 import { COMECO_DE_VARIAVEL_NO_SQL, Ocorrencia, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
 import { localizar } from "./posicao";
@@ -10,9 +11,9 @@ import { RESERVADAS, TIPOS_DE_VARIAVEL, Token, ler_tokens, reservada_legivel } f
 
 export interface Sugestao {
     /* "palavra" é qualquer outra do texto, que o VS Code sugeriria se não houvesse nenhuma sugestão nossa */
-    tipo: TipoSimbolo | "reservada" | "palavra";
+    tipo: TipoSimbolo | MembroDoObjeto["tipo"] | "reservada" | "palavra";
     nome: string;
-    /* Tipo da variável ou assinatura da função */
+    /* Tipo da variável, assinatura da função ou o que se sabe do membro */
     detalhe: string;
 }
 
@@ -30,8 +31,8 @@ type Contexto =
     | { tipo: "codigo" }
     | { tipo: "variavel_no_sql" }
     | { tipo: "rotulo" }
-    /* Depois de "objeto.": ainda sem sugestões (métodos e colunas do cursor) */
-    | { tipo: "membro"; objeto: Token | undefined };
+    /* Depois de "objeto.". "numa_expressao": o valor dele vai ser lido, como em "nX = Cur_X." */
+    | { tipo: "membro"; objeto: Objeto; numa_expressao: boolean };
 
 /* As sugestões para o cursor, ou undefined se ali não cabe nenhuma: o VS Code mostra então as palavras do
  * texto, como sem a extensão. "palavras_de_fora" são as dos outros documentos abertos. */
@@ -42,10 +43,15 @@ export function listar_sugestoes(
 ): Sugestoes | undefined {
     const tokens = ler_tokens(texto);
     const contexto = ler_contexto(texto, tokens, offset);
-    if (contexto.tipo === "nada" || contexto.tipo === "membro") return undefined;
+    if (contexto.tipo === "nada") return undefined;
 
     const prefixo = /[\p{L}\p{N}_]*$/u.exec(texto.slice(Math.max(0, offset - 100), offset))![0].toLowerCase();
     const arvore = analisar(texto);
+    if (contexto.tipo === "membro") {
+        const itens = ordenar_membros(listar_membros(texto, arvore, contexto.objeto, offset), contexto.numa_expressao);
+        return itens.length ? { itens, nativas: [], incompletas: false } : undefined;
+    }
+
     // * O nome que está sendo digitado não é uma ocorrência: é o que se quer completar
     const ocorrencias = listar_ocorrencias(arvore).filter((o) => o.fim < offset || o.inicio >= offset);
 
@@ -85,6 +91,14 @@ function sugestao(tipo: Sugestao["tipo"], nome: string, detalhe = ""): Sugestao 
     return { tipo, nome, detalhe };
 }
 
+/* Numa expressão, primeiro o que tem valor para ler (as colunas e o "Achou"); no começo do comando, os métodos */
+function ordenar_membros(membros: MembroDoObjeto[], numa_expressao: boolean): Sugestao[] {
+    const ordem = numa_expressao ? ["campo", "propriedade", "metodo"] : ["metodo", "propriedade", "campo"];
+    return ordem.flatMap((tipo) =>
+        membros.filter((m) => m.tipo === tipo).map(({ tipo, nome, detalhe }) => sugestao(tipo, nome, detalhe))
+    );
+}
+
 /* Sem diferenciar maiúsculas, fica a primeira */
 function sem_repetir(sugestoes: Sugestao[]): Sugestao[] {
     const por_nome = new Map<string, Sugestao>();
@@ -114,15 +128,26 @@ function ler_contexto(texto: string, tokens: Token[], offset: number): Contexto 
     if (tok.inicio < offset && tok.tipo === "numero") return { tipo: "nada" };
     const i = digitando || tok.inicio >= offset ? indice - 1 : indice;
     const anterior: Token | undefined = tokens[i];
-    if (anterior?.valor === ".") return { tipo: "membro", objeto: tokens[i - 1] };
+    const mesma_linha = anterior && !texto.slice(anterior.fim, offset).includes("\n");
+    // * O nome fica na linha do ".": na de baixo já é outro comando, e o de cima ficou pela metade
+    if (mesma_linha && anterior.valor === ".") {
+        const objeto = ler_objeto(tokens, i);
+        return objeto ? { tipo: "membro", objeto, numa_expressao: e_expressao(tokens, objeto.raiz) } : { tipo: "nada" };
+    }
     // * Acabou de digitar um rótulo: "FimRegra:"
     if (anterior?.valor === ":" && anterior.fim === offset) return { tipo: "nada" };
 
-    const mesma_linha = anterior && !texto.slice(anterior.fim, offset).includes("\n");
     if (mesma_linha && e_nome_novo(tokens, i)) return { tipo: "nada" };
     if (mesma_linha && anterior.valor === "vapara") return { tipo: "rotulo" };
     if (achar_chamada(tokens, offset)?.declaracao) return { tipo: "nada" };
     return { tipo: "codigo" };
+}
+
+/* O nome não começa um comando: vem depois de "=", de outro operador, de "(" ou de "," */
+function e_expressao(tokens: Token[], nome: Token): boolean {
+    const anterior: Token | undefined = tokens[tokens.indexOf(nome) - 1];
+    if (!anterior) return false;
+    return anterior.tipo === "operador" || ["(", "[", ",", "e", "ou"].includes(anterior.valor);
 }
 
 /* Depois do token vem um nome que está sendo criado, ou o tipo dele: "Definir |", "Definir Alfa |",

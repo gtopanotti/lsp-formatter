@@ -1,4 +1,5 @@
-import { Token } from "./tokens";
+import { Expressao, e_no, percorrer } from "./arvore";
+import { Token, conteudo_do_texto } from "./tokens";
 
 /* Texto entre aspas, comentário, palavra (com ":" na frente se for variável da regra) ou sinal */
 const PARTES =
@@ -49,4 +50,24 @@ export function localizar_partes(texto: Token): ParteDoSql[] {
         partes.push({ valor: parte.toLowerCase(), inicio, fim: inicio + parte.length });
     }
     return partes;
+}
+
+/* As partes de um SQL que pode ser montado com "+". O que não está num texto vira uma parte "?". */
+export function partes_da_expressao(sql: Expressao): ParteDoSql[] {
+    const partes: ParteDoSql[] = [];
+    percorrer(sql, (e) => {
+        if (e_no(e)) return;
+        if (e.tipo === "texto") partes.push(...localizar_partes(e));
+        else if (e.tipo === "nome") partes.push({ valor: "?", inicio: e.inicio, fim: e.fim });
+    });
+    return partes;
+}
+
+/* O SQL que está nos textos da expressão, sem o que vem de variável */
+export function texto_do_sql(sql: Expressao): string {
+    const textos: string[] = [];
+    percorrer(sql, (e) => {
+        if (!e_no(e) && e.tipo === "texto") textos.push(conteudo_do_texto(e));
+    });
+    return textos.join(" ");
 }

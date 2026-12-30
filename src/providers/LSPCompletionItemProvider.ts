@@ -12,6 +12,9 @@ const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
     lista: vscode.CompletionItemKind.Struct,
     servico: vscode.CompletionItemKind.Interface,
     rotulo: vscode.CompletionItemKind.Reference,
+    metodo: vscode.CompletionItemKind.Method,
+    propriedade: vscode.CompletionItemKind.Property,
+    campo: vscode.CompletionItemKind.Field,
     reservada: vscode.CompletionItemKind.Keyword,
     palavra: vscode.CompletionItemKind.Text,
 };
@@ -20,6 +23,17 @@ const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
 const ORDEM: Partial<Record<Sugestao["tipo"], string>> = { funcao: "2", reservada: "4", palavra: "5" };
 const ORDEM_DAS_NATIVAS = "3";
 
+/* Os membros já vêm na ordem em que devem aparecer. O método sem parâmetros entra com o "()". */
+function item_de_membro({ tipo, nome, detalhe }: Sugestao, ordem: number, tem_parenteses: boolean) {
+    const item = new vscode.CompletionItem(
+        tipo === "metodo" ? { label: nome, detail: detalhe } : { label: nome, description: detalhe },
+        TIPOS[tipo]
+    );
+    item.sortText = String(ordem).padStart(5, "0");
+    if (tipo === "metodo" && detalhe === "()" && !tem_parenteses) item.insertText = nome + "()";
+    return item;
+}
+
 class ItemDeNativa extends vscode.CompletionItem {
     constructor(readonly nativa: Nativa) {
         super(nativa.nome, vscode.CompletionItemKind.Function);
@@ -27,7 +41,8 @@ class ItemDeNativa extends vscode.CompletionItem {
     }
 }
 
-/* Autocomplete das nativas e dos nomes do arquivo. No SQL, só depois do ":", com as variáveis. */
+/* Autocomplete das nativas e dos nomes do arquivo. No SQL, só depois do ":", com as variáveis; depois do "."
+ * de um cursor, de uma lista, de uma tabela ou de um serviço, os membros dele. */
 export class LSPCompletionItemProvider implements vscode.CompletionItemProvider {
     private readonly nativas = new Map<Nativa, ItemDeNativa>();
     /* As palavras dos outros documentos, enquanto eles não mudam */
@@ -41,9 +56,12 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
         const sugestoes = listar_sugestoes(document.getText(), document.offsetAt(position), de_fora);
         if (!sugestoes) return undefined;
 
+        const tem_parenteses = /^\s*\(/.test(document.lineAt(position).text.slice(position.character).replace(/^\w+/, ""));
         const itens = sugestoes.itens
             .filter((s) => palavras_do_texto || s.tipo !== "palavra")
-            .map((s) => {
+            .map((s, i) => {
+                if (s.tipo === "metodo" || s.tipo === "propriedade" || s.tipo === "campo")
+                    return item_de_membro(s, i, tem_parenteses);
                 const e_funcao = s.tipo === "funcao";
                 const item = new vscode.CompletionItem(
                     e_funcao ? s.nome : { label: s.nome, description: s.detalhe },

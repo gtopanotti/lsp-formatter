@@ -12,11 +12,18 @@ As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... 
 
 Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem diferenciar maiúsculas e sem misturar com a variável de mesmo nome de outra função.
 
-Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela; sobre uma variável ou um cursor, o tipo do `Definir`.
+Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os parâmetros de saída (`End`) e o link da documentação da Senior. Sobre uma função do arquivo, a assinatura e o comentário que estiver logo acima dela; sobre uma variável ou um cursor, o tipo do `Definir`. Sobre uma coluna de cursor (`Cur_X.CodEmp`), o que o `SELECT` traz nela e de quais tabelas.
 
 Ao digitar `(` ou `,` numa chamada, a **ajuda de parâmetros** mostra em qual deles o cursor está e quais são de saída. `Ctrl`+`Shift`+`Espaço` abre de novo.
 
 O **autocomplete** sugere as nativas, as funções do arquivo e as variáveis e os cursores que valem naquele ponto. Dentro do SQL, o `:` abre a lista das variáveis.
+
+Depois do **ponto**, a lista é a do objeto:
+
+- **cursor**: `SQL`, `AbrirCursor()`, `Achou`, `NaoAchou`, `Proximo()`, `FecharCursor()` e as colunas do `SELECT` que ele recebeu no arquivo;
+- **lista**: os métodos (`Adicionar()`, `Gravar()`, `Primeiro()`...) e os campos criados com `AdicionarCampo`;
+- **tabela**: os campos do `Definir Tabela`;
+- **serviço** (`interno...`) e o que não tem `Definir` no arquivo: o que já foi usado com aquele nome. Entra também no cursor com `SELECT *`.
 
 As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir` seguidos, SQL e outros comandos em várias linhas e comentários, sem depender da indentação. O `}` ou o `Fim` continua visível.
 

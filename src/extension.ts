@@ -28,7 +28,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerFoldingRangeProvider("lsp", new LSPFoldingRangeProvider()),
         vscode.languages.registerHoverProvider("lsp", new LSPHoverProvider()),
         vscode.languages.registerSignatureHelpProvider("lsp", new LSPSignatureHelpProvider(), "(", ","),
-        vscode.languages.registerCompletionItemProvider("lsp", new LSPCompletionItemProvider(), ":"),
+        vscode.languages.registerCompletionItemProvider("lsp", new LSPCompletionItemProvider(), ":", "."),
         vscode.languages.registerDocumentFormattingEditProvider("lsp", {
             provideDocumentFormattingEdits: (document, options) =>
                 formatar_documento(document, options, diagnosticos),

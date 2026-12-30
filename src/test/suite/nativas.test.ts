@@ -45,6 +45,25 @@ async function sugestoes(fonte: string) {
     }));
 }
 
+/* Digita com a lista de sugestões aberta desde a primeira letra. É o que o VS Code faz sozinho, mas só se a
+ * janela tiver o foco, e o teste pode estar rodando atrás de outra. */
+async function digitar_com_a_lista(palavra: string) {
+    await digitar(palavra[0]);
+    await vscode.commands.executeCommand("editor.action.triggerSuggest");
+    await esperar(300);
+    await digitar(palavra.slice(1));
+}
+
+/* O Enter com a lista aberta aceita a sugestão; o comando não faz nada se ela estiver fechada */
+async function aceitar() {
+    await esperar(600);
+    await vscode.commands.executeCommand("acceptSelectedSuggestion");
+    await esperar(100);
+}
+
+const palavras_do_vscode = (valor: string | undefined) =>
+    vscode.workspace.getConfiguration("editor").update("wordBasedSuggestions", valor, vscode.ConfigurationTarget.Global);
+
 suite("Hover (I1)", () => {
     test("nativa: assinatura, saída e link", async () => {
         const texto = await hover("IntPara|Alfa(nX, aX);");
@@ -105,10 +124,6 @@ suite("Ajuda de parâmetros (I1)", () => {
 });
 
 suite("Autocomplete (I1)", () => {
-    const palavras_do_vscode = (valor: string | undefined) =>
-        vscode.workspace
-            .getConfiguration("editor")
-            .update("wordBasedSuggestions", valor, vscode.ConfigurationTarget.Global);
     teardown(() => palavras_do_vscode(undefined));
 
     test("nativas e nomes do arquivo, sem repetir as palavras que o VS Code já sugeria", async () => {
@@ -136,31 +151,24 @@ suite("Autocomplete (I1)", () => {
         assert.ok(!(await tem()));
     });
 
-    test("depois do ponto e em comentário, só as palavras do VS Code", async () => {
-        for (const fonte of ["Cur_X.AbrirCursor();\nCur_X.|", "nX = 1;\n@ n| @"]) {
+    test("em comentário e depois do ponto de um objeto desconhecido, só as palavras do VS Code", async () => {
+        for (const fonte of ["nX = 1;\nCur_X.|", "nX = 1;\n@ n| @"]) {
             const tipos = new Set((await sugestoes(fonte)).map((s) => s.kind));
             assert.deepStrictEqual([...tipos], [vscode.CompletionItemKind.Text], fonte);
         }
     });
 
-    /* O Enter com a lista aberta aceita a sugestão; o comando não faz nada se ela estiver fechada */
-    const aceitar = async () => {
-        await esperar(600);
-        await vscode.commands.executeCommand("acceptSelectedSuggestion");
-        await esperar(100);
-    };
-
     test("digitando: completa a nativa, mas não atrapalha a palavra reservada", async () => {
         // * Sem as palavras dos documentos que os outros testes deixaram abertos
         await palavras_do_vscode("off");
         const { doc } = await abrir("|");
-        await digitar("intparaal");
+        await digitar_com_a_lista("intparaal");
         await aceitar();
         assert.strictEqual(doc.getText(), "IntParaAlfa");
 
         for (const palavra of ["inicio", "senao", "pare", "definir"]) {
             const { doc } = await abrir("|");
-            await digitar(palavra);
+            await digitar_com_a_lista(palavra);
             await aceitar();
             assert.strictEqual(doc.getText(), palavra);
         }
@@ -171,5 +179,47 @@ suite("Autocomplete (I1)", () => {
         await digitar(":");
         await aceitar();
         assert.strictEqual(doc.lineAt(1).text, 'ExecSql "DELETE FROM T WHERE X = :nCodigo";');
+    });
+});
+
+suite("Autocomplete depois do ponto (I2)", () => {
+    const CURSOR = 'Definir Cursor Cur_X;\nCur_X.SQL "SELECT CodEmp, MAX(NumNfv) Nota FROM E140NFV";\n';
+    /* A última linha depois de digitar e aceitar a sugestão */
+    const digitar_e_aceitar = async (fonte: string, texto: string) => {
+        const { doc } = await abrir(CURSOR + fonte);
+        await (texto[0] === "." ? digitar(texto) : digitar_com_a_lista(texto));
+        await aceitar();
+        return doc.lineAt(doc.lineCount - 1).text;
+    };
+    // * Sem as palavras dos documentos que os outros testes deixaram abertos
+    setup(() => palavras_do_vscode("off"));
+    teardown(() => palavras_do_vscode(undefined));
+
+    test("os métodos e as colunas, sem as palavras do VS Code", async () => {
+        const achadas = await sugestoes(CURSOR + "nX = Cur_X.|");
+        assert.deepStrictEqual(
+            achadas.map((s) => s.nome),
+            ["CodEmp", "Nota", "SQL", "Achou", "NaoAchou", "AbrirCursor", "Proximo", "FecharCursor"]
+        );
+        assert.strictEqual(achadas[0].kind, vscode.CompletionItemKind.Field);
+        assert.strictEqual((achadas[1].item.label as vscode.CompletionItemLabel).description, "MAX(NumNfv)");
+        assert.strictEqual(achadas[7].kind, vscode.CompletionItemKind.Method);
+    });
+
+    test("digitando: o . abre a lista, e o método entra com o () se ele ainda não estiver lá", async () => {
+        assert.strictEqual(await digitar_e_aceitar("nX = Cur_X|", "."), "nX = Cur_X.CodEmp");
+        assert.strictEqual(await digitar_e_aceitar("nX = Cur_X|;", ".not"), "nX = Cur_X.Nota;");
+        assert.strictEqual(await digitar_e_aceitar("Cur_X|", ".fec"), "Cur_X.FecharCursor()");
+        assert.strictEqual(await digitar_e_aceitar("Cur_X.|();", "pro"), "Cur_X.Proximo();");
+    });
+
+    test("digitando: o . de número, comentário e texto não abre nada", async () => {
+        assert.strictEqual(await digitar_e_aceitar("nX = 1|;", "."), "nX = 1.;");
+        assert.strictEqual(await digitar_e_aceitar("@ Cur_X| @", "."), "@ Cur_X. @");
+        assert.strictEqual(await digitar_e_aceitar('aX = "Cur_X|";', "."), 'aX = "Cur_X.";');
+    });
+
+    test("hover da coluna: o SELECT dela", async () => {
+        assert.match(await hover(CURSOR + "nX = Cur_X.No|ta;"), /SELECT MAX\(NumNfv\) FROM E140NFV/);
     });
 });

@@ -1,7 +1,7 @@
-import { Expressao, e_no, percorrer } from "./arvore";
+import { E_PALAVRA, achar_apelido, ler_select } from "./colunas_do_select";
 import { nome_da_funcao } from "./nos_do_fonte";
 import { Trecho } from "./ocorrencias";
-import { FIM_DO_FROM, ParteDoSql, localizar_partes } from "./partes_do_sql";
+import { FIM_DO_FROM, ParteDoSql, partes_da_expressao } from "./partes_do_sql";
 import { Aviso, Fonte, Regra } from "./regras";
 
 /* cursorSemFechar, colunasDoCursor e sqlSenior2 */
@@ -52,8 +52,9 @@ function colunas_diferentes({ texto, nos }: Fonte): Aviso[] {
     for (const { alvo, sql, inicio } of nos.cursores) {
         if (alvo.objeto.tipo !== "nome") continue;
         const { valor } = alvo.objeto.token;
-        const colunas = contar_colunas(partes_da_expressao(sql));
-        if (!colunas || avisados.has(valor)) continue;
+        const { completa, colunas: lidas } = ler_select(texto, sql);
+        const colunas = lidas.length;
+        if (!completa || !colunas || avisados.has(valor)) continue;
         const primeiro = primeiros.get(valor);
         if (!primeiro) primeiros.set(valor, { colunas, linha: texto.slice(0, inicio).split("\n").length });
         else if (primeiro.colunas !== colunas) {
@@ -69,38 +70,6 @@ function colunas_diferentes({ texto, nos }: Fonte): Aviso[] {
         }
     }
     return avisos;
-}
-
-/* O que não está num texto (SQL montado com variável) vira uma parte "?" */
-function partes_da_expressao(sql: Expressao): ParteDoSql[] {
-    const partes: ParteDoSql[] = [];
-    percorrer(sql, (e) => {
-        if (e_no(e)) return;
-        if (e.tipo === "texto") partes.push(...localizar_partes(e));
-        else if (e.tipo === "nome") partes.push({ valor: "?", inicio: e.inicio, fim: e.fim });
-    });
-    return partes;
-}
-
-/* Antes do "*" que traz todas as colunas ("SELECT *", "T.*", "TOP 1 *"); depois de outra coisa é conta */
-const ANTES_DE_TODAS = /^(?:select|distinct|all|,|\d)$|\.$/;
-
-/* As colunas do primeiro SELECT, ou undefined se não der para saber: "*" ou pedaço montado com variável */
-function contar_colunas(partes: ParteDoSql[]): number | undefined {
-    if (partes[0]?.valor !== "select") return undefined;
-    let nivel = 0;
-    let colunas = 1;
-    for (let i = 1; i < partes.length; i++) {
-        const { valor } = partes[i];
-        if (valor === "?") return undefined;
-        if (valor === "(") nivel++;
-        else if (valor === ")") nivel--;
-        else if (nivel) continue;
-        else if (valor === "from") return colunas;
-        else if (valor === ",") colunas++;
-        else if (valor === "*" && ANTES_DE_TODAS.test(partes[i - 1].valor)) return undefined;
-    }
-    return undefined;
 }
 
 // * SQL Senior 2
@@ -128,11 +97,6 @@ const FUNCOES_DO_BANCO = new Set([
 
 /* Entre duas tabelas do FROM */
 const LIGA_TABELAS = new Set(["inner", "left", "right", "full", "cross", "outer", "natural", "with", "__inserir"]);
-
-/* Antes da última palavra de uma coluna, o que não faz dela um apelido */
-const ANTES_DA_COLUNA = new Set(["distinct", "all", "and", "or", "not", "when", "then", "else", "in", "is", "like"]);
-
-const E_PALAVRA = /^[\p{L}_]/u;
 
 /* Onde se está em cada nível de parênteses: na lista do SELECT, no FROM (antes ou depois do nome da tabela)
  * ou em outro lugar */
@@ -193,10 +157,9 @@ function fora_do_senior2({ nos }: Fonte): Aviso[] {
     return avisos;
 }
 
-/* Em "T.CodEmp Emp" e "T.CodEmp AS Emp", o "Emp". O que repete o nome da coluna funciona. */
+/* O apelido que muda o nome da coluna: o que repete o nome dela funciona */
 function apelido_da_coluna(coluna: ParteDoSql[]): ParteDoSql | undefined {
-    const [antes, ultima] = coluna.slice(-2);
-    if (!ultima || !E_PALAVRA.test(ultima.valor) || ultima.valor === "end" || coluna[0].valor === "top") return undefined;
-    if (antes.valor.split(".").pop() === ultima.valor) return undefined;
-    return /^[\p{L}\p{N}_)'?]/u.test(antes.valor) && !ANTES_DA_COLUNA.has(antes.valor) ? ultima : undefined;
+    if (coluna[0]?.valor === "top") return undefined;
+    const apelido = achar_apelido(coluna);
+    return apelido && coluna[coluna.length - 2].valor.split(".").pop() !== apelido.valor ? apelido : undefined;
 }
