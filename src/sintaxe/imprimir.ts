@@ -193,8 +193,7 @@ class Impressor {
         const primeiro = primeiro_token(comando);
         // * O ";" sozinho fica junto do que vem antes: em "Se (nX = 1);" é o corpo
         if (comando.tipo === "vazio" && !primeiro.antes.some(e_comentario)) {
-            this.mantem_linhas = false;
-            this.escrever(primeiro, "");
+            this.ponto_e_virgula_solto(primeiro);
             return undefined;
         }
 
@@ -296,10 +295,14 @@ class Impressor {
         this.comentarios(fecha);
         this.partes.push(this.quebra(nivel), palavra(fecha));
         this.nivel = nivel;
-        if (ultimo !== fecha && !e_no(ultimo)) {
-            this.mantem_linhas = ultimo.antes.some(e_comentario);
-            this.escrever(ultimo, "");
-        } else if (fecha.valor === "fim") this.partes.push(";");
+        if (ultimo !== fecha && !e_no(ultimo)) this.ponto_e_virgula_solto(ultimo);
+        else if (fecha.valor === "fim") this.partes.push(";");
+    }
+
+    /* O ";" que não é do comando que está sendo escrito: vem depois de um fechamento ou de um campo */
+    private ponto_e_virgula_solto(tok: Token) {
+        this.mantem_linhas = tok.antes.some(e_comentario);
+        this.escrever(tok, "");
     }
 
     private cabecalho(tok: Token, condicao?: Expressao) {
@@ -405,7 +408,7 @@ class Impressor {
                 this.comecar(primeiro_token(filho), dentro);
                 this.mantem_linhas = tem_comentario_dentro([filho]);
                 if (filho.tipo === "variavel") this.variavel(filho, "");
-            } else this.escrever(filho, "");
+            } else this.ponto_e_virgula_solto(filho);
         }
         const ultimo = definir.filhos[definir.filhos.length - 1];
         if (campos.fecha) this.fechar(campos.fecha, e_no(ultimo) ? campos.fecha : ultimo, nivel);

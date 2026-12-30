@@ -131,6 +131,10 @@ suite("Formatador novo: o que o atual recusa ou erra", () => {
         );
         assert.strictEqual(novo(texto), saida);
         assert.strictEqual(novo(saida), saida);
+        assert.strictEqual(
+            novo("Definir Tabela tX[2] = { Numero nA @ três\n; };"),
+            junta("Definir Tabela tX[2] =", "{", "\tNumero nA @ três", "\t\t;", "};")
+        );
         // * Sem comentário, o comando vai para uma linha só, como no atual
         assert.strictEqual(novo('aSql = "A" +\n"B";'), 'aSql = "A" + "B";');
     });
