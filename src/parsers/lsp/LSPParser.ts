@@ -68,7 +68,8 @@ export class LSPParser {
         "%": 20,
     };
 
-    constructor(input: string) {
+    /* Sem "formatar_sql", os textos entre aspas ficam como estão no fonte */
+    constructor(input: string, private readonly formatar_sql = true) {
         this.token = new LSPTokenStream(new InputStream(input));
     }
 
@@ -788,6 +789,9 @@ export class LSPParser {
     }
     // * Abaixo apenas para dar parse em strings
     private parse_string(tok: LSPToken, is_sql = false): AstVal {
+        if (!this.formatar_sql)
+            return { type: "str", value: tok.value, delimiter: tok.delimiter, intacto: true };
+
         let value = this.remove_string_linebreaks(tok.value);
         let sql: boolean = false;
         if (is_sql) {

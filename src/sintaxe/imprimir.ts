@@ -25,7 +25,8 @@ import { Espaco, Token, e_comentario, ler_tokens, reservada_legivel } from "./to
  * - o espaço entre os tokens: indentação, quebra de linha e o espaço em volta de operador;
  * - as maiúsculas das palavras reservadas;
  * - o ";" que falta depois de "Fim" e de "AbrirCursor()";
- * - o alinhamento da "\" no texto em várias linhas e, no SQL, o que o "formatar_sql" fizer.
+ * - o alinhamento da "\" no texto em várias linhas e, no SQL, o que o "formatar_sql" fizer. Sem o
+ *   "formatar_sql", nenhum texto muda.
  * Comentário fica onde estava: entre os mesmos tokens e na mesma linha do que vem antes dele. Só o
  * que vem logo depois do "{" ou do "Inicio" vai para a linha de baixo. */
 
@@ -33,7 +34,8 @@ export interface OpcoesDeImpressao {
     eol: "\n" | "\r\n";
     tamanho_tab: number;
     /* Recebe o SQL sem as aspas e sem as "\" e devolve formatado, com "\n" entre as linhas e tabulação
-     * na indentação, ou undefined para não mexer nele */
+     * na indentação, ou undefined para não mexer nele. Sem esta opção, todo texto entre aspas fica como está,
+     * inclusive a "\" e a indentação das linhas dele. */
     formatar_sql?: (sql: string) => string | undefined;
     /* O espaço antes de todas as linhas, quando o que se formata é um trecho do documento */
     margem?: string;
@@ -506,7 +508,7 @@ class Impressor {
     /* Texto em várias linhas: as "\" ficam alinhadas, e a tabulação que indenta a linha vira espaços. O
      * resto do conteúdo não muda. */
     private texto(tok: Token): string {
-        if (!tok.texto.includes("\n")) return tok.texto;
+        if (!this.opcoes.formatar_sql || !tok.texto.includes("\n")) return tok.texto;
         const linhas = tok.texto.slice(1, -1).split("\n");
         const ultima = linhas.length - 1;
         // * Com comentário depois da "\", fica como está

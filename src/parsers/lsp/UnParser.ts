@@ -349,6 +349,8 @@ function unp_val(ast: AstVal) {
 }
 
 function unp_str(ast: AstVal) {
+    if (ast.intacto) return ast.delimiter + ast.value + ast.delimiter;
+
     let conteudo = ast.value;
     let command_length = 0;
     if (ast?.sql) {

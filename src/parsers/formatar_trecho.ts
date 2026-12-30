@@ -16,6 +16,8 @@ export interface OpcoesDoTrecho {
     formatador: Formatador;
     eol: "\n" | "\r\n";
     tamanho_tab: number;
+    /* A configuração "lsp.formatarSql" */
+    formatar_sql?: boolean;
     /* Recusa se tiver de mudar mais do que as linhas da seleção e as que completam os comandos delas */
     so_as_linhas?: boolean;
 }
@@ -64,10 +66,10 @@ function formatar_parte(
     parte: string,
     primeira_linha: number,
     margem: string,
-    { formatador, eol, tamanho_tab }: OpcoesDoTrecho
+    { formatador, eol, tamanho_tab, formatar_sql }: OpcoesDoTrecho
 ): Formatado {
     try {
-        return formatar(formatador, parte, eol, tamanho_tab, margem);
+        return formatar(formatador, parte, eol, tamanho_tab, { margem, formatar_sql });
     } catch (erro) {
         const mensagem = String(erro?.message ?? erro);
         throw new Error(mensagem.replace(/\((\d+):(\d+)\)$/, (_, l, c) => `(${+l + primeira_linha - 1}:${c})`));

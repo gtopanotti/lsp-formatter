@@ -69,6 +69,12 @@
                     "scope": "resource",
                     "description": "Formatador usado em \"Formatar Documento\", \"Formatar Seleção\" e \"Formatar a Função Atual\"."
                 },
+                "lsp.formatarSql": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Reescreve o SQL de cursor, \"ExecSql\" e \"ExecSqlEx\" e alinha a \"\\\" dos textos em várias linhas ao formatar. Desligada, nenhum texto entre aspas muda, nem o SQL montado em variável: só o código em volta é formatado."
+                },
                 "lsp.avisos.comentarioSemFechar": {
                     "type": "boolean",
                     "default": true,

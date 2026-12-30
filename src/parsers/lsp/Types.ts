@@ -25,6 +25,8 @@ export interface AstVal {
     delimiter?: '"' | "'";
     minus?: false;
     sql?: boolean;
+    /* Texto a escrever como está no fonte, com a "\" do fim das linhas */
+    intacto?: boolean;
 }
 export interface AstRegra {
     type: "regra";

@@ -12,6 +12,7 @@
  *   node scripts/corpus.js --avisos linhaLonga  lista cada aviso de uma regra (src/sintaxe/regras.ts)
  *   node scripts/corpus.js --filtro BOLETOS   só arquivos cujo caminho contém o texto
  *   node scripts/corpus.js --novo             formatador novo contra o atual, arquivo a arquivo
+ *   node scripts/corpus.js --sem-sql          "lsp.formatarSql" desligada contra ligada, nos dois formatadores
  *
  * As pastas vêm de corpus.local.json, fora do git (caminhos com nome de cliente).
  * Cada pasta é um caminho (pega *.lsp e *.lspt) ou { "pasta", "padrao" } com a regex
@@ -46,7 +47,7 @@ const TODAS_AS_REGRAS = Object.fromEntries(Object.keys(REGRAS).map((regra) => [r
 
 function args() {
     const a = process.argv.slice(2);
-    const opt = { salvar: null, comparar: null, erros: false, avisos: null, filtro: null, novo: false };
+    const opt = { salvar: null, comparar: null, erros: false, avisos: null, filtro: null, novo: false, sem_sql: false };
     for (let i = 0; i < a.length; i++) {
         if (a[i] == "--salvar") opt.salvar = a[++i];
         else if (a[i] == "--comparar") opt.comparar = a[++i];
@@ -54,6 +55,7 @@ function args() {
         else if (a[i] == "--avisos") opt.avisos = a[++i];
         else if (a[i] == "--filtro") opt.filtro = a[++i];
         else if (a[i] == "--novo") opt.novo = true;
+        else if (a[i] == "--sem-sql") opt.sem_sql = true;
         else throw new Error("Opção desconhecida: " + a[i]);
     }
     if (opt.avisos !== null && !(opt.avisos in REGRAS))
@@ -93,10 +95,10 @@ function ler(arquivo) {
     return t;
 }
 
-function formatar(texto, formatador = "atual") {
+function formatar(texto, formatador = "atual", formatar_sql = true) {
     const eol = texto.includes("\r\n") ? "\r\n" : "\n";
     const inicio = process.hrtime.bigint();
-    const { texto: saida, casados } = formatadores.formatar(formatador, texto, eol, TAB_SIZE);
+    const { texto: saida, casados } = formatadores.formatar(formatador, texto, eol, TAB_SIZE, { formatar_sql });
     const ms = Number(process.hrtime.bigint() - inicio) / 1e6;
     const edicoes = gerar_edicoes(texto, saida, casados);
     conferir_edicoes(texto, saida, edicoes);
@@ -177,15 +179,16 @@ function processar(arquivo, base) {
     return r;
 }
 
-/* O mesmo que processar um por um, na mesma ordem, dividido entre algumas threads: cada arquivo não depende
- * dos outros. A divisão é intercalada para os arquivos grandes, que são vizinhos, não caírem na mesma. */
-async function processar_todos(arquivos) {
+/* O mesmo que chamar a tarefa (ver TAREFAS) para um arquivo por vez, na mesma ordem, dividido entre algumas threads:
+ * cada arquivo não depende dos outros. A divisão é intercalada para os arquivos grandes, que são vizinhos, não caírem
+ * na mesma. */
+async function processar_todos(arquivos, tarefa) {
     const threads = Math.max(1, Math.min(4, os.cpus().length >> 1));
     const res = new Array(arquivos.length);
     const rodar = (parte) =>
         new Promise((ok, falhou) => {
             const minha = arquivos.map((_, i) => i).filter((i) => i % threads == parte);
-            const w = new Worker(__filename, { workerData: minha.map((i) => arquivos[i]) });
+            const w = new Worker(__filename, { workerData: { tarefa, arquivos: minha.map((i) => arquivos[i]) } });
             let recebido = false;
             w.on("message", (lista) => {
                 lista.forEach((r, k) => (res[minha[k]] = r));
@@ -539,6 +542,85 @@ function comparar_com_o_novo(arquivos) {
     for (const [c, lista] of Object.entries(categorias).sort((x, y) => y[1].length - x[1].length)) bloco(c, lista, 15);
 }
 
+// * "lsp.formatarSql" desligada contra ligada (--sem-sql)
+
+/* Quantas linhas do original as edições alteram. Cada edição vai de um caractere não branco ao outro: tirando o
+ * que é igual nas pontas, sobra o que muda de fato. */
+function linhas_alteradas(texto, edicoes) {
+    const linhas = new Set();
+    let pos = 0, linha = 0;
+    const linha_de = (offset) => {
+        for (; pos < offset; pos++) if (texto[pos] == "\n") linha++;
+        return linha;
+    };
+    for (let { inicio, fim, texto: novo } of edicoes) {
+        let de = 0, ate = novo.length;
+        for (; inicio < fim && de < ate && texto[inicio] == novo[de]; inicio++) de++;
+        for (; inicio < fim && de < ate && texto[fim - 1] == novo[ate - 1]; fim--) ate--;
+        const primeira = linha_de(inicio);
+        for (let n = linha_de(fim); n >= primeira; n--) linhas.add(n);
+    }
+    return linhas.size;
+}
+
+/* Os dois modos em cada formatador, para um arquivo */
+function conferir_sem_sql(arquivo) {
+    const texto = ler(arquivo);
+    const entre_aspas = (t) => ler_tokens(t).filter((tok) => tok.tipo == "texto").map((tok) => tok.texto).join("\0");
+    /* O código com o espaço entre os tokens, sem o conteúdo dos textos */
+    const resto = (t) => pedacos(t).map((p) => p.espaco + (p.tipo == "texto" ? '""' : p.texto)).join("");
+    const conferir = (formatador) => {
+        const tentar = (t, formatar_sql) => {
+            try {
+                return formatar(t, formatador, formatar_sql);
+            } catch (e) {
+                return { erro: e.message };
+            }
+        };
+        const ligada = tentar(texto, true);
+        const desligada = tentar(texto, false);
+        const r = { erro_ligada: ligada.erro, erro_desligada: desligada.erro };
+        if (desligada.erro) return r;
+        r.texto_mudou = entre_aspas(texto) !== entre_aspas(desligada.saida);
+        r.instavel = tentar(desligada.saida, false).saida !== desligada.saida;
+        if (ligada.erro) return r;
+        r.resto_mudou = resto(ligada.saida) !== resto(desligada.saida);
+        r.linhas_ligada = linhas_alteradas(texto, ligada.edicoes);
+        r.linhas_desligada = linhas_alteradas(texto, desligada.edicoes);
+        return r;
+    };
+    return { atual: conferir("atual"), novo: conferir("novo") };
+}
+
+async function comparar_sem_formatar_sql(arquivos) {
+    const res = await processar_todos(arquivos, "conferir_sem_sql");
+    console.log(`Arquivos: ${arquivos.length}`);
+    for (const formatador of ["atual", "novo"]) {
+        const de_cada = res.map((r, i) => ({ nome: path.relative(arquivos[i][1], arquivos[i][0]), ...r[formatador] }));
+        const lista = (titulo, achados) => {
+            console.log(`  ${titulo}: ${achados.length}`);
+            for (const { nome, erro_ligada, erro_desligada } of achados.slice(0, 10))
+                console.log(`    ${nome}${erro_ligada || erro_desligada ? ": " + (erro_ligada || erro_desligada) : ""}`);
+        };
+        console.log(`\nFormatador ${formatador}`);
+        for (const modo of ["ligada", "desligada"]) {
+            const linhas = de_cada.map((r) => r["linhas_" + modo]).filter((n) => n);
+            console.log(
+                `  Com a opção ${modo}, mudam ${linhas.length} arquivos e ${linhas.reduce((t, n) => t + n, 0)} linhas ` +
+                    "(dos que formatam nos dois modos)"
+            );
+        }
+        lista("Formatam com ela ligada e não desligada", de_cada.filter((r) => !r.erro_ligada && r.erro_desligada));
+        lista("Formatam só com ela desligada", de_cada.filter((r) => r.erro_ligada && !r.erro_desligada));
+        lista("Desligada, um texto entre aspas mudou", de_cada.filter((r) => r.texto_mudou));
+        lista("Desligada, o resto do código saiu diferente", de_cada.filter((r) => r.resto_mudou));
+        lista("Desligada, formatar de novo muda o texto", de_cada.filter((r) => r.instavel));
+    }
+}
+
+/* O que as threads sabem fazer com um arquivo */
+const TAREFAS = { processar, conferir_sem_sql };
+
 async function main() {
     const opt = args();
     const cfg = config();
@@ -555,8 +637,9 @@ async function main() {
     if (opt.filtro) arquivos = arquivos.filter(([a]) => a.includes(opt.filtro));
 
     if (opt.novo) return comparar_com_o_novo(arquivos);
+    if (opt.sem_sql) return comparar_sem_formatar_sql(arquivos);
 
-    const res = await processar_todos(arquivos);
+    const res = await processar_todos(arquivos, "processar");
     resumo(res);
 
     if (opt.erros) {
@@ -588,4 +671,4 @@ if (isMainThread)
         console.error(e);
         process.exit(1);
     });
-else parentPort.postMessage(workerData.map(([a, base]) => processar(a, base)));
+else parentPort.postMessage(workerData.arquivos.map(([a, base]) => TAREFAS[workerData.tarefa](a, base)));

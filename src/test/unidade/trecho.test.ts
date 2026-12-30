@@ -85,6 +85,17 @@ for (const formatador of ["atual", "novo"] as Formatador[]) {
             );
         });
 
+        test("sem mexer no SQL, só o código em volta dele (F4)", () => {
+            const sem_sql = { formatar_sql: false };
+            const sql = junta('"select A \\', "\t from T \\", 'where C = 1"');
+            const com_marca = sql.replace("from", "[[fr]]om");
+            assert.strictEqual(formatado(`nA=1;\nCur_X.SQL   ${com_marca} ;\nnB=2;`, sem_sql), `nA=1;\nCur_X.SQL ${sql};\nnB=2;`);
+            assert.strictEqual(
+                formatado(`Se (nX=1)\n{\n    nA=1;\nExecSql ${com_marca};\n}`, { ...sem_sql, so_as_linhas: true }),
+                `Se (nX=1)\n{\n    nA=1;\n    ExecSql ${sql};\n}`
+            );
+        });
+
         test("comentário: inteiro, e só ele", () => {
             assert.strictEqual(
                 formatado("{\nnA=1;\n/* u[[m\n   do]]is */\nnB=2;\n}"),

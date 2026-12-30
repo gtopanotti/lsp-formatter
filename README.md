@@ -37,6 +37,8 @@ As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir`
 
 As opções do VS Code de formatar ao colar (`editor.formatOnPaste`) e só as linhas modificadas (`editor.formatOnSaveMode`) também funcionam. Nelas, só mudam as linhas coladas ou modificadas e as que completam um comando, como o resto de um SQL. Quando não dá, como ao colar um trecho incompleto, o texto fica como está e a barra de status mostra o motivo.
 
+Para formatar **sem mexer no SQL**, desligue `lsp.formatarSql` nas configurações do VS Code, para tudo ou só para a pasta aberta. O código em volta é formatado e nenhum texto entre aspas muda, nem o SQL montado em variável, nem o alinhamento da `\`. Se o comando mudar de coluna, as outras linhas do SQL ficam onde estavam.
+
 Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"` nas configurações do VS Code (o padrão continua `"atual"`). O resultado é quase sempre o mesmo, mas ele formata também código que o atual recusa, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada.
 
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.

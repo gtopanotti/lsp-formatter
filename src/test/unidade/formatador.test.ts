@@ -2,6 +2,7 @@ import * as assert from "assert";
 import { Formatador, formatar } from "../../parsers/formatar";
 import { gerar_edicoes } from "../../parsers/gerar_edicoes";
 import { analisar } from "../../sintaxe/analisar";
+import { ler_tokens } from "../../sintaxe/tokens";
 
 const com = (formatador: Formatador) => (texto: string, tamanho_tab = 4) =>
     formatar(formatador, texto, texto.includes("\r\n") ? "\r\n" : "\n", tamanho_tab).texto;
@@ -220,5 +221,62 @@ suite("Formatador novo: SQL", () => {
             assert.strictEqual(novo(sql(texto)), sql(texto));
         const literal_em_duas_linhas = "Cur_X.SQL \"select A from T where B = 'x \\\ny'\";";
         assert.ok(novo(literal_em_duas_linhas).endsWith("\\\ny'\";"));
+    });
+});
+
+suite("Sem mexer no SQL (F4)", () => {
+    const sem_sql = (formatador: Formatador, texto: string) =>
+        formatar(formatador, texto, texto.includes("\r\n") ? "\r\n" : "\n", 4, { formatar_sql: false });
+    const entre_aspas = (texto: string) =>
+        ler_tokens(texto).filter((t) => t.tipo === "texto").map((t) => t.texto);
+
+    const SQL = junta('"select A,b  from T \\  ', "\t  where A = :nX   \\ @ ok @", "   \\", "and ((B = 'x  y'))\"");
+    const CARTA = junta('"Prezado   cliente,\\', '\t  obrigado.  "');
+
+    for (const formatador of ["atual", "novo"] as const) {
+        test(`${formatador}: todo texto entre aspas fica igual e o código em volta é formatado`, () => {
+            const texto = junta(
+                `cur_x.sql   ${SQL};cur_x.abrircursor()`,
+                `se (nX=1){execsql ${SQL};`,
+                `nX=execsqlex(${SQL},nRet,aRet);`,
+                `aSql=${SQL}+aFiltro ;`,
+                `Mensagem(Erro,${CARTA}); aSep="a\tb"; }`
+            );
+            const saida = junta(
+                `cur_x.sql ${SQL};`,
+                "cur_x.abrircursor();",
+                "Se(nX = 1)",
+                "{",
+                `\tExecSql ${SQL};`,
+                `\tnX = execsqlex(${SQL}, nRet, aRet);`,
+                `\taSql = ${SQL} + aFiltro;`,
+                `\tMensagem(Erro, ${CARTA});`,
+                '\taSep = "a\tb";',
+                "}"
+            );
+            assert.strictEqual(sem_sql(formatador, texto).texto, saida);
+            assert.strictEqual(sem_sql(formatador, saida).texto, saida);
+            const crlf = (t: string) => t.replace(/\n/g, "\r\n");
+            assert.strictEqual(sem_sql(formatador, crlf(texto)).texto, crlf(saida));
+        });
+
+        test(`${formatador}: o resto sai como com a opção ligada, e as edições não entram nos textos`, () => {
+            const { texto, casados } = sem_sql(formatador, FONTE);
+            assert.deepStrictEqual(entre_aspas(texto), entre_aspas(FONTE));
+            const sem_textos = (t: string) =>
+                ler_tokens(t).reduceRight((r, { tipo, inicio, fim }) => (tipo === "texto" ? r.slice(0, inicio) + r.slice(fim) : r), t);
+            assert.strictEqual(sem_textos(texto), sem_textos(com(formatador)(FONTE)));
+            assert.notStrictEqual(texto, com(formatador)(FONTE));
+
+            const textos = ler_tokens(FONTE).filter((t) => t.tipo === "texto");
+            for (const e of gerar_edicoes(FONTE, texto, casados))
+                assert.ok(!textos.some((t) => e.inicio < t.fim && e.fim > t.inicio), JSON.stringify(e));
+        });
+    }
+
+    test('o atual deixa de recusar o arquivo com "\\"" antes de um SQL em várias linhas', () => {
+        const texto = junta('aAspas = "\\"";', 'Cur_X.SQL "select A \\', '  from T";');
+        assert.throws(() => atual(texto), /Divergencia/);
+        assert.strictEqual(sem_sql("atual", texto).texto, texto);
     });
 });

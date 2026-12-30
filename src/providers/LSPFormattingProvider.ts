@@ -21,7 +21,9 @@ export class LSPFormattingProvider
         const original = document.getText();
         const formatador = formatador_de(document);
         try {
-            const { texto, casados } = formatar(formatador, original, eol_de(document), options.tabSize);
+            const { texto, casados } = formatar(formatador, original, eol_de(document), options.tabSize, {
+                formatar_sql: formata_sql_em(document),
+            });
             return aplicaveis(document, gerar_edicoes(original, texto, casados), texto);
         } catch (erro) {
             const sintaxe = this.diagnosticos.atualizar(document).find((p) => p.codigo === "sintaxe");
@@ -70,6 +72,7 @@ export class LSPFormattingProvider
                 formatador: formatador_de(document),
                 eol: eol_de(document),
                 tamanho_tab,
+                formatar_sql: formata_sql_em(document),
                 so_as_linhas: !pedido,
             });
             return aplicaveis(document, edicoes, texto);
@@ -83,6 +86,10 @@ export class LSPFormattingProvider
 
 function formatador_de(document: vscode.TextDocument): Formatador {
     return vscode.workspace.getConfiguration("lsp", document).get<Formatador>("formatador", "atual");
+}
+
+function formata_sql_em(document: vscode.TextDocument): boolean {
+    return vscode.workspace.getConfiguration("lsp", document).get<boolean>("formatarSql", true);
 }
 
 function eol_de(document: vscode.TextDocument): "\r\n" | "\n" {
