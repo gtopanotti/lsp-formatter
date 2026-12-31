@@ -6,6 +6,7 @@ import {
     Campos,
     Comando,
     ComandoExpressao,
+    Conserto,
     Dimensao,
     Elemento,
     ErroDeSintaxe,
@@ -40,6 +41,9 @@ const PRECEDENCIA: { [operador: string]: number } = {
     "/": 5,
     "%": 5,
 };
+
+/* Para a "binaria" não ler comparação nem E/OU: num índice não há, e em "tX[1 = 2;" o que falta é o "]" depois do 1 */
+const SO_CONTAS = PRECEDENCIA["="];
 
 /* Reservadas que só aparecem no começo de um comando ou no fim de um bloco: ao pular o que não
  * entendeu, a leitura para nelas. */
@@ -107,10 +111,18 @@ class Analisador {
         this.fechamentos = contar_fechamentos(this.tokens);
         for (const tok of this.tokens) {
             for (const e of tok.antes)
-                if (e.aberto && e.tipo === "comentario_bloco") this.erro('Falta fechar o comentário com "*/"', e);
-            for (const onde of tok.sem_barra ?? [])
-                this.erro('Falta "\\" no fim da linha para o texto continuar na seguinte', { inicio: onde, fim: onde });
-            if (tok.aberto) this.erro("Falta fechar as aspas", tok);
+                if (e.aberto && e.tipo === "comentario_bloco") {
+                    const em = e.inicio + /^.*/.exec(e.texto)![0].trimEnd().length;
+                    this.erro('Falta fechar o comentário com "*/"', e, { tipo: "por", em, textos: [" */"] });
+                }
+            const todas = tok.sem_barra ?? [];
+            for (const em of todas)
+                this.erro(
+                    'Falta "\\" no fim da linha para o texto continuar na seguinte',
+                    { inicio: em, fim: em },
+                    { tipo: "por_barra", em, todas }
+                );
+            if (tok.aberto) this.erro("Falta fechar as aspas", tok, { tipo: "fechar_aspas", em: tok.fim, aspa: tok.texto[0] });
         }
         this.resto_comentado = this.tokens[this.tokens.length - 1].antes.some(
             (e) => e.aberto && e.tipo === "comentario_bloco"
@@ -150,7 +162,7 @@ class Analisador {
 
     private exigir(valor: string): Token | undefined {
         const tok = this.se_for(valor);
-        if (!tok) this.falta(`Esperando "${valor}"`);
+        if (!tok) this.falta(`Esperando "${valor}"`, valor);
         return tok;
     }
 
@@ -206,22 +218,23 @@ class Analisador {
 
     // * Erros
 
-    private erro(mensagem: string, onde: { inicio: number; fim: number }) {
+    private erro(mensagem: string, onde: { inicio: number; fim: number }, conserto?: Conserto) {
         const { inicio, fim } = onde;
         if (this.resto_comentado && this.acabou()) return;
         // * O segundo erro no mesmo lugar é consequência do primeiro
         if (this.lugares_com_erro.has(inicio)) return;
         this.lugares_com_erro.add(inicio);
-        this.erros.push({ mensagem, inicio, fim });
+        this.erros.push(conserto ? { mensagem, inicio, fim, conserto } : { mensagem, inicio, fim });
     }
 
-    /* Falta algo antes do token atual: acusa logo depois do token anterior, que é onde se digita */
-    private falta(mensagem: string) {
+    /* Falta algo antes do token atual: acusa logo depois do token anterior, que é onde se digita. "textos" é o que
+     * pode ser posto ali, quando se sabe. */
+    private falta(mensagem: string, ...textos: string[]) {
         const anterior: Token | undefined = this.tokens[this.pos - 1];
         // * A aspa que falta levou o resto da linha, e com ele o ")" e o ";"
         if (anterior?.aberto) return;
         const onde = anterior ? anterior.fim : this.atual.inicio;
-        this.erro(mensagem, { inicio: onde, fim: onde });
+        this.erro(mensagem, { inicio: onde, fim: onde }, textos.length ? { tipo: "por", em: onde, textos } : undefined);
     }
 
     /* Junta num nó o que não faz parte de nada, até um ponto em que dá para continuar */
@@ -345,7 +358,7 @@ class Analisador {
         if (tok) return [tok];
         if (opcional && (this.comeca_comando() || this.em_outra_linha() || this.atual.tipo === "nome")) return [];
 
-        this.falta('Esperando ";"');
+        this.falta('Esperando ";"', ";");
         const lixo = this.lixo((t) => this.e(";", t) || this.acabou_a_linha(t));
         tok = this.acabou_a_linha() ? undefined : this.se_for(";");
         return [lixo, tok];
@@ -362,7 +375,10 @@ class Analisador {
         let fecha: Token | undefined;
         if (this.fecha_bloco() && (this.e(esperado) || !this.blocos.includes(this.atual.valor))) {
             fecha = this.avancar();
-            if (fecha.valor !== esperado) this.erro(`"${abre.texto}" fechado com "${fecha.texto}"`, fecha);
+            if (fecha.valor !== esperado) {
+                const por = esperado === "}" ? "}" : "Fim";
+                this.erro(`"${abre.texto}" fechado com "${fecha.texto}"`, fecha, { tipo: "trocar", por });
+            }
         } else this.erro(`"${abre.texto}" sem fechar`, abre);
 
         return no("bloco", [abre, ...comandos, fecha, fecha && this.se_for(";")], { abre, comandos, fecha });
@@ -476,7 +492,7 @@ class Analisador {
         const dimensoes: Dimensao[] = [];
         while (nome && this.e("[")) {
             const abre = this.avancar();
-            const valor = this.expressao_exigida();
+            const valor = this.expressao_exigida(SO_CONTAS);
             dimensoes.push(no("dimensao", [abre, valor, this.exigir("]")], { valor }));
         }
 
@@ -526,8 +542,8 @@ class Analisador {
 
     // * Expressões
 
-    private expressao_exigida(): Expressao | undefined {
-        const expressao = this.comeca_atribuicao() ? undefined : this.expressao();
+    private expressao_exigida(minima = 0): Expressao | undefined {
+        const expressao = this.comeca_atribuicao() ? undefined : this.expressao(minima);
         if (!expressao) this.falta("Esperando uma expressão");
         return expressao;
     }
@@ -539,9 +555,9 @@ class Analisador {
         return expressao;
     }
 
-    private expressao(): Expressao | undefined {
+    private expressao(minima = 0): Expressao | undefined {
         const esquerda = this.posfixa();
-        return esquerda && this.binaria(esquerda, 0);
+        return esquerda && this.binaria(esquerda, minima);
     }
 
     /* Continua uma expressão com os operadores de precedência maior que "minima" */
@@ -554,7 +570,8 @@ class Analisador {
                     ? PRECEDENCIA[trocado?.toLowerCase() ?? tok.valor]
                     : undefined;
             if (precedencia === undefined || precedencia <= minima) return esquerda;
-            if (trocado) this.erro(`"${tok.texto}" só existe no SQL: aqui use "${trocado}"`, tok);
+            if (trocado)
+                this.erro(`"${tok.texto}" só existe no SQL: aqui use "${trocado}"`, tok, { tipo: "trocar", por: trocado });
 
             const operador = this.avancar();
             const operando = this.comeca_atribuicao() ? undefined : this.posfixa();
@@ -593,7 +610,7 @@ class Analisador {
                 expressao = no("membro", [objeto, ponto, nome], { objeto, nome });
             } else if (this.e("[")) {
                 const abre = this.avancar();
-                const indice = this.expressao_exigida();
+                const indice = this.expressao_exigida(SO_CONTAS);
                 expressao = no("indice", [objeto, abre, indice, this.exigir("]")], { objeto, indice });
             } else if (this.e("(")) {
                 const abre = this.avancar();
@@ -636,10 +653,10 @@ class Analisador {
             if (lido) {
                 itens.push(lido);
                 filhos.push(lido);
-            } else this.falta(mensagem);
+            } else this.falta(mensagem, ...(itens.length ? [] : [")"]));
 
             if (!this.e(",") && !this.e(")")) {
-                if (lido) this.falta('Esperando "," ou ")"');
+                if (lido) this.falta('Esperando "," ou ")"', ")", ",");
                 filhos.push(this.lixo((t) => this.e(",", t) || this.e(")", t) || this.e(";", t)));
             }
             const virgula = this.se_for(",");

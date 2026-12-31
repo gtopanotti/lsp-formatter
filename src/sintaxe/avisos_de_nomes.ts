@@ -1,10 +1,15 @@
+import { Conserto } from "./arvore";
 import { achar_nativa, e_nativa_do_hcm, listar_nativas } from "./nativas";
+import { nome_da_funcao } from "./nos_do_fonte";
 import { Ocorrencia, Trecho } from "./ocorrencias";
 import { Aviso, Fonte, Regra, VARIAVEL_DA_REGRA, VARIAVEL_DO_ERP } from "./regras";
 import { tipo_do_simbolo } from "./simbolos";
 
 /* O que só um cursor tem. "Proximo()" fica de fora: lista também tem. */
 const SO_DE_CURSOR = new Set(["sql", "abrircursor", "fecharcursor", "achou", "naoachou"]);
+
+/* O tipo que o prefixo do nome diz: "nQtdPed" é Numero */
+const TIPO_DO_PREFIXO: { [prefixo: string]: string | undefined } = { a: "Alfa", n: "Numero", d: "Data" };
 
 /* O que se sabe de uma variável no arquivo inteiro, em qualquer função */
 interface Variavel {
@@ -46,8 +51,8 @@ function avisar_variaveis({ texto, ocorrencias, nos, usos }: Fonte, ligada: (reg
 
     const escrito = ({ inicio, fim }: Trecho) => texto.slice(inicio, fim);
     const avisos: Aviso[] = [];
-    const avisar = (codigo: Regra, { inicio, fim }: Trecho, mensagem: string) =>
-        avisos.push({ codigo, mensagem, inicio, fim });
+    const avisar = (codigo: Regra, { inicio, fim }: Trecho, mensagem: string, conserto?: Conserto) =>
+        avisos.push({ codigo, mensagem, inicio, fim, conserto });
 
     for (const [valor, v] of variaveis) {
         const { declaradas, recebe, lida, objeto, lida_sem_valor } = v;
@@ -68,9 +73,14 @@ function avisar_variaveis({ texto, ocorrencias, nos, usos }: Fonte, ligada: (reg
                 ligada("nomeParecido") &&
                 achar_parecido(valor, variaveis, (outra) => e_objeto(outra));
             if (certo)
-                avisar("nomeParecido", objeto, `"${escrito(objeto)}" não tem Definir. Seria "${escrito(certo)}"?`);
-            else if (ligada("definirFaltando") && cursores.has(valor))
-                avisar("definirFaltando", objeto, `Falta "Definir Cursor ${escrito(objeto)};" antes deste ponto`);
+                avisar("nomeParecido", objeto, `"${escrito(objeto)}" não tem Definir. Seria "${escrito(certo)}"?`, {
+                    tipo: "trocar_nome",
+                    por: escrito(certo),
+                });
+            else if (ligada("definirFaltando") && cursores.has(valor)) {
+                const comando = `Definir Cursor ${escrito(objeto)};`;
+                avisar("definirFaltando", objeto, `Falta "${comando}" antes deste ponto`, { tipo: "definir", comando });
+            }
             continue;
         }
         if (recebe || !lida) continue;
@@ -78,13 +88,20 @@ function avisar_variaveis({ texto, ocorrencias, nos, usos }: Fonte, ligada: (reg
             ligada("nomeParecido") &&
             achar_parecido(valor, variaveis, (_, semelhanca) => semelhanca === "certa");
         if (certo)
-            avisar("nomeParecido", lida, `"${escrito(lida)}" não recebe valor neste arquivo. Seria "${escrito(certo)}"?`);
-        else if (lida_sem_valor && ligada("variavelSemValor") && VARIAVEL_DA_REGRA.test(escrito(lida_sem_valor)))
+            avisar("nomeParecido", lida, `"${escrito(lida)}" não recebe valor neste arquivo. Seria "${escrito(certo)}"?`, {
+                tipo: "trocar_nome",
+                por: escrito(certo),
+            });
+        else if (lida_sem_valor && ligada("variavelSemValor") && VARIAVEL_DA_REGRA.test(escrito(lida_sem_valor))) {
+            const nome = escrito(lida_sem_valor);
+            const tipo = /^[a-z][A-Z]/.test(nome) ? TIPO_DO_PREFIXO[nome[0]] : undefined;
             avisar(
                 "variavelSemValor",
                 lida_sem_valor,
-                `"${escrito(lida_sem_valor)}" não recebe valor nem tem Definir neste arquivo: confira o nome ou declare`
+                `"${nome}" não recebe valor nem tem Definir neste arquivo: confira o nome ou declare`,
+                tipo ? { tipo: "definir", comando: `Definir ${tipo} ${nome};` } : undefined
             );
+        }
     }
     return avisos;
 }
@@ -137,11 +154,14 @@ function achar_parecido(
     return undefined;
 }
 
-function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) => boolean): Aviso[] {
+function avisar_funcoes({ texto, ocorrencias, nos }: Fonte, ligada: (regra: Regra) => boolean): Aviso[] {
     if (!ligada("nomeParecido") && !ligada("funcaoSemDefinir")) return [];
     const funcoes = ocorrencias.filter((o) => o.especie === "funcao");
     const conhecidas = new Map<string, string>();
     for (const o of funcoes) if (o.papel !== "uso") conhecidas.set(o.valor, texto.slice(o.inicio, o.fim));
+
+    // * Sem saber os parâmetros, não dá para escrever o "Definir Funcao" de quem os recebe
+    const com_parametros = new Set(nos.chamadas.filter((c) => c.argumentos.length).map(nome_da_funcao));
 
     const avisos: Aviso[] = [];
     const vistas = new Set<string>();
@@ -160,6 +180,7 @@ function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) =>
                 codigo: "nomeParecido",
                 mensagem: `A função "${nome}" não está neste arquivo nem é nativa. Seria "${certo}"?`,
                 funcao_de_fora: valor,
+                conserto: { tipo: "trocar_nome", por: certo },
                 inicio,
                 fim,
             });
@@ -170,6 +191,7 @@ function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) =>
                     `A função "${nome}" não é nativa nem está neste arquivo ou nos outros da pasta: confira o nome ou, ` +
                     `se ela estiver em outro lugar, declare com "Definir Funcao ${nome}();"`,
                 funcao_de_fora: valor,
+                conserto: com_parametros.has(valor) ? undefined : { tipo: "definir", comando: `Definir Funcao ${nome}();` },
                 inicio,
                 fim,
             });

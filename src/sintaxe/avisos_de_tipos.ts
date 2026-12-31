@@ -46,6 +46,7 @@ export function avisar_tipos({ texto, ocorrencias, nos }: Fonte, ligada: (regra:
                 mensagem: `"${escrito}" recebe texto, mas sem Definir ela é Numero: falta "Definir Alfa ${escrito};"`,
                 inicio: nome.inicio,
                 fim: nome.fim,
+                conserto: { tipo: "definir", comando: `Definir Alfa ${escrito};` },
             });
         }
     }

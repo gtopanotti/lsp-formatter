@@ -31,13 +31,14 @@ function comentarios_sem_fechar({ programa }: Arvore): Aviso[] {
     const avisos: Aviso[] = [];
     percorrer(programa, (e) => {
         if (e_no(e)) return;
-        for (const { tipo, aberto, inicio, fim } of e.antes)
+        for (const { tipo, aberto, inicio, fim, texto } of e.antes)
             if (aberto && tipo === "comentario_arroba")
                 avisos.push({
                     codigo: "comentarioSemFechar",
                     mensagem: 'Falta o "@" que fecha o comentário, nesta mesma linha',
                     inicio,
                     fim,
+                    conserto: { tipo: "por", em: inicio + texto.trimEnd().length, textos: [" @"] },
                 });
     });
     return avisos;

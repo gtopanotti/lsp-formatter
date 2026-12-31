@@ -63,6 +63,8 @@ O **formatador é novo**. O resultado é quase sempre o mesmo do antigo, mas ele
 
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.
 
+A **lâmpada** (`Ctrl`+`.` no que está sublinhado) corrige o que tem conserto conhecido: põe o `;`, o `)`, o `]` ou a `\` que falta no SQL (em todas as linhas de uma vez), fecha as aspas ou o comentário, troca `AND` por `E`, troca o nome errado pelo sugerido em todos os lugares e cria o `Definir`, junto com os outros da função ou do arquivo. Só aparece quando o resultado fica com menos erros. Nos avisos, há também o atalho para a configuração que os desliga.
+
 No mesmo lugar aparecem os **avisos das regras da linguagem**. Cada um tem uma configuração `lsp.avisos.<nome>`, que liga e desliga na hora; o nome é o que aparece entre parênteses no painel Problemas.
 
 | Configuração | O que acusa | De início |

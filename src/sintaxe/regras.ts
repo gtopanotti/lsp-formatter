@@ -1,4 +1,4 @@
-import { Arvore } from "./arvore";
+import { Arvore, Conserto } from "./arvore";
 import { NosDoFonte } from "./nos_do_fonte";
 import { Ocorrencia, Trecho } from "./ocorrencias";
 import { Usos } from "./usos";
@@ -35,6 +35,7 @@ export interface Aviso extends Trecho {
     /* A função (em minúsculas) que não está no arquivo. O aviso só vale se ela também não estiver nos outros da pasta e
      * das de cima, e quem os lê é quem chama. */
     funcao_de_fora?: string;
+    conserto?: Conserto;
 }
 
 /* O fonte já lido, para cada regra não ter de ler de novo */

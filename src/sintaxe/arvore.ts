@@ -267,10 +267,26 @@ export type No =
 
 export type Elemento = No | Token;
 
+/* O que resolve um erro ou um aviso, quando se sabe. Quem monta a alteração é o correcoes.ts. */
+export type Conserto =
+    /* Pôr em "em" o primeiro dos textos que resolver */
+    | { tipo: "por"; em: number; textos: string[] }
+    /* Pôr a "\" que falta no fim da linha. "todas": os lugares do mesmo texto em que ela falta. */
+    | { tipo: "por_barra"; em: number; todas: number[] }
+    /* O texto sem fechar vai até "em" */
+    | { tipo: "fechar_aspas"; em: number; aspa: string }
+    /* Trocar o que está sublinhado */
+    | { tipo: "trocar"; por: string }
+    /* Trocar o nome sublinhado, em todos os lugares do fonte */
+    | { tipo: "trocar_nome"; por: string }
+    /* Acrescentar este "Definir ...;" */
+    | { tipo: "definir"; comando: string };
+
 export interface ErroDeSintaxe {
     mensagem: string;
     inicio: number;
     fim: number;
+    conserto?: Conserto;
 }
 
 export interface Arvore {

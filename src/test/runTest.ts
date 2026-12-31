@@ -4,6 +4,8 @@ import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
 
+const SO = process.argv[2] ?? "";
+
 const porta_livre = () =>
     new Promise<number>((ok, falhou) => {
         const servidor = net.createServer().on("error", falhou);
@@ -27,16 +29,20 @@ async function apagar(pasta: string) {
 /* Roda os testes num VS Code à parte (dados e extensões próprios em .vscode-test/), em duas janelas, uma depois da
  * outra: sem pasta aberta (unidade/ e suite/) e com uma pasta temporária (com_pasta/), porque abrir a primeira pasta
  * numa janela sem nenhuma reinicia a extensão e derruba o teste.
+ * "node out/test/runTest.js lampada" roda só os arquivos com "lampada" no nome, para ir mais rápido ao mexer num deles.
  * VSCODE_EXECUTABLE: usa um VS Code já instalado (ex.: C:/Program Files/Microsoft VS Code/Code.exe)
  * em vez de baixar um. VSCODE_VERSION: versão a baixar (padrão: a estável mais recente). */
-async function rodar(testes: string, argumentos: string[]): Promise<boolean> {
+async function rodar(pastas: string[], argumentos: string[]): Promise<boolean> {
+    const testes = pastas.length > 1 ? `{${pastas.join()}}` : pastas[0];
+    const nomes = pastas.flatMap((pasta) => fs.readdirSync(path.join(__dirname, pasta)));
+    if (!nomes.some((nome) => nome.endsWith(".test.js") && nome.includes(SO))) return true;
     try {
         // * Só este computador chega a ela; é por onde o foco.ts faz a janela agir como se tivesse o foco
         const porta = await porta_livre();
         await runTests({
             extensionDevelopmentPath: path.resolve(__dirname, "../../"),
             extensionTestsPath: path.resolve(__dirname, "./suite/index"),
-            extensionTestsEnv: { ["LSP_TESTES"]: testes, ["LSP_PORTA"]: String(porta) },
+            extensionTestsEnv: { ["LSP_TESTES"]: testes, ["LSP_SO"]: SO, ["LSP_PORTA"]: String(porta) },
             vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || undefined,
             version: process.env.VSCODE_VERSION || undefined,
             launchArgs: [...argumentos, "--disable-extensions", `--remote-debugging-port=${porta}`],
@@ -58,8 +64,8 @@ async function main() {
     fs.writeFileSync(espaco, JSON.stringify({ folders: [{ path: "regras" }] }));
 
     const passou = [
-        await rodar("{suite,unidade}", []),
-        await rodar("com_pasta", [espaco, "--disable-workspace-trust"]),
+        await rodar(["suite", "unidade"], []),
+        await rodar(["com_pasta"], [espaco, "--disable-workspace-trust"]),
     ];
     await apagar(temporaria);
     if (passou.includes(false)) process.exit(1);

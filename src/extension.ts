@@ -5,6 +5,7 @@ import { AvisoDeCodificacao } from "./aviso_de_codificacao";
 import { BuscaDoCorpo } from "./busca_do_corpo";
 import { IndiceDeFuncoes } from "./indice_de_funcoes";
 import { cancelar_cursores_pendentes } from "./preservar_cursores";
+import { LSPCodeActionProvider } from "./providers/LSPCodeActionProvider";
 import { LSPCodeLensProvider } from "./providers/LSPCodeLensProvider";
 import { LSPCompletionItemProvider } from "./providers/LSPCompletionItemProvider";
 import { LSPDefinitionProvider } from "./providers/LSPDefinitionProvider";
@@ -41,6 +42,7 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.languages.registerSignatureHelpProvider(LINGUAGENS, new LSPSignatureHelpProvider(busca), "(", ","),
         vscode.languages.registerCompletionItemProvider(LINGUAGENS, new LSPCompletionItemProvider(), ":", "."),
         vscode.languages.registerCodeLensProvider(LINGUAGENS, ficha),
+        vscode.languages.registerCodeActionsProvider(LINGUAGENS, new LSPCodeActionProvider(), LSPCodeActionProvider.DADOS),
         vscode.languages.registerWorkspaceSymbolProvider(new LSPWorkspaceSymbolProvider(indice)),
         vscode.languages.registerDocumentFormattingEditProvider(LINGUAGENS, formatador),
         vscode.languages.registerDocumentRangeFormattingEditProvider(LINGUAGENS, formatador),

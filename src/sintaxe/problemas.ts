@@ -1,4 +1,4 @@
-import { Arvore } from "./arvore";
+import { Arvore, Conserto } from "./arvore";
 import { listar_avisos } from "./avisos";
 import { Trecho } from "./ocorrencias";
 import { RegrasLigadas } from "./regras";
@@ -12,6 +12,8 @@ export interface Problema extends Trecho {
     sugestao?: true;
     /* Só vale se nenhum outro arquivo próximo implementar esta função (ver Aviso, em regras.ts) */
     funcao_de_fora?: string;
+    /* Para a lâmpada (correcoes.ts) */
+    conserto?: Conserto;
 }
 
 /* Tudo o que há para avisar num fonte: os erros de sintaxe e, depois deles, os avisos das regras da

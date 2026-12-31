@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { e_fonte_do_usuario, e_lsp } from "../arquivos";
 import { BuscaDoCorpo } from "../busca_do_corpo";
 import { analisar } from "../sintaxe/analisar";
+import { Arvore } from "../sintaxe/arvore";
 import { Problema, listar_problemas } from "../sintaxe/problemas";
 import { RegrasLigadas } from "../sintaxe/regras";
 
@@ -56,12 +57,7 @@ export class LSPDiagnostics implements vscode.Disposable {
         this.cancelar(documento);
         if (!e_fonte_do_usuario(documento)) return [];
 
-        const texto = documento.getText();
-        const ligadas = { ...vscode.workspace.getConfiguration("lsp", documento).get<RegrasLigadas>("avisos") };
-        // * Ainda sem arquivo, não há pasta em que procurar: seria acusar qualquer função que não está no trecho
-        if (documento.isUntitled) ligadas.funcaoSemDefinir = false;
-        const problemas = listar_problemas(texto, analisar(texto), ligadas);
-
+        const { problemas } = ler_problemas(documento);
         const uri = documento.uri.toString();
         const de_fora = new Set(problemas.flatMap(({ funcao_de_fora }) => funcao_de_fora ?? []));
         if (documento.isUntitled || !de_fora.size) {
@@ -94,7 +90,7 @@ export class LSPDiagnostics implements vscode.Disposable {
         this.colecao.set(
             documento.uri,
             problemas.map((p) => {
-                const faixa = new vscode.Range(documento.positionAt(p.inicio), documento.positionAt(p.fim));
+                const faixa = faixa_do_problema(documento, p);
                 const { Information, Warning } = vscode.DiagnosticSeverity;
                 const aviso = new vscode.Diagnostic(faixa, p.mensagem, p.sugestao ? Information : Warning);
                 aviso.source = "LSP";
@@ -131,6 +127,21 @@ export class LSPDiagnostics implements vscode.Disposable {
         this.eventos.forEach((evento) => evento.dispose());
         this.colecao.dispose();
     }
+}
+
+/* Os problemas do documento como ele está agora, com o que o LSPDiagnostics só mostra depois de procurar nos outros
+ * arquivos */
+export function ler_problemas(documento: vscode.TextDocument): { texto: string; arvore: Arvore; problemas: Problema[] } {
+    const texto = documento.getText();
+    const ligadas = { ...vscode.workspace.getConfiguration("lsp", documento).get<RegrasLigadas>("avisos") };
+    // * Ainda sem arquivo, não há pasta em que procurar: seria acusar qualquer função que não está no trecho
+    if (documento.isUntitled) ligadas.funcaoSemDefinir = false;
+    const arvore = analisar(texto);
+    return { texto, arvore, problemas: listar_problemas(texto, arvore, ligadas) };
+}
+
+export function faixa_do_problema(documento: vscode.TextDocument, { inicio, fim }: Problema): vscode.Range {
+    return new vscode.Range(documento.positionAt(inicio), documento.positionAt(fim));
 }
 
 /* Sem o aviso das funções que não estão no documento e podem estar em outro arquivo */

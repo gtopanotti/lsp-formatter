@@ -5,6 +5,8 @@ import { emular_foco } from "../foco";
 
 /* As pastas de testes desta janela (ver runTest.ts) */
 const TESTES = process.env.LSP_TESTES || "{suite,unidade}";
+/* Só os arquivos com isto no nome; vazio, todos */
+const SO = process.env.LSP_SO || "";
 
 export async function run(): Promise<void> {
     await emular_foco();
@@ -14,6 +16,7 @@ export async function run(): Promise<void> {
     return new Promise((c, e) => {
         glob(`${TESTES}/**/*.test.js`, { cwd: testsRoot }, (err, files) => {
             if (err) return e(err);
+            files = files.filter((f) => path.basename(f).includes(SO));
             if (!files.length) return e(new Error(`Nenhum teste em ${TESTES}`));
             files.forEach((f) => mocha.addFile(path.resolve(testsRoot, f)));
             try {
