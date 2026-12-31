@@ -12,6 +12,7 @@
  *   node scripts/corpus.js --avisos linhaLonga  lista cada aviso de uma regra (src/sintaxe/regras.ts)
  *   node scripts/corpus.js --filtro BOLETOS   só arquivos cujo caminho contém o texto
  *   node scripts/corpus.js --novo             formatador novo contra o atual, arquivo a arquivo
+ *   node scripts/corpus.js --novo --sem-tempos  o mesmo, em um terço do tempo, sem medir quanto cada um leva
  *   node scripts/corpus.js --sem-sql          "lsp.formatarSql" desligada contra ligada, nos dois formatadores
  *
  * As pastas vêm de corpus.local.json, fora do git (caminhos com nome de cliente).
@@ -47,7 +48,8 @@ const TODAS_AS_REGRAS = Object.fromEntries(Object.keys(REGRAS).map((regra) => [r
 
 function args() {
     const a = process.argv.slice(2);
-    const opt = { salvar: null, comparar: null, erros: false, avisos: null, filtro: null, novo: false, sem_sql: false };
+    const opt = { salvar: null, comparar: null, erros: false, avisos: null, filtro: null };
+    Object.assign(opt, { novo: false, sem_tempos: false, sem_sql: false });
     for (let i = 0; i < a.length; i++) {
         if (a[i] == "--salvar") opt.salvar = a[++i];
         else if (a[i] == "--comparar") opt.comparar = a[++i];
@@ -55,6 +57,7 @@ function args() {
         else if (a[i] == "--avisos") opt.avisos = a[++i];
         else if (a[i] == "--filtro") opt.filtro = a[++i];
         else if (a[i] == "--novo") opt.novo = true;
+        else if (a[i] == "--sem-tempos") opt.sem_tempos = true;
         else if (a[i] == "--sem-sql") opt.sem_sql = true;
         else throw new Error("Opção desconhecida: " + a[i]);
     }
@@ -95,15 +98,19 @@ function ler(arquivo) {
     return t;
 }
 
-function formatar(texto, formatador = "atual", formatar_sql = true) {
+function cronometrar(texto, formatador, formatar_sql = true) {
     const eol = texto.includes("\r\n") ? "\r\n" : "\n";
     const inicio = process.hrtime.bigint();
     const { texto: saida, casados } = formatadores.formatar(formatador, texto, eol, TAB_SIZE, { formatar_sql });
-    const ms = Number(process.hrtime.bigint() - inicio) / 1e6;
+    return { saida, casados, ms: Number(process.hrtime.bigint() - inicio) / 1e6 };
+}
+
+function formatar(texto, formatador = "atual", formatar_sql = true) {
+    const { saida, casados } = cronometrar(texto, formatador, formatar_sql);
     const edicoes = gerar_edicoes(texto, saida, casados);
     conferir_edicoes(texto, saida, edicoes);
     conferir_cursores(texto, saida, edicoes, casados);
-    return { saida, edicoes, ms };
+    return { saida, edicoes };
 }
 
 /* As edições têm de reproduzir a saída e só podem mexer em espaço, maiúscula, ";", parênteses e
@@ -473,49 +480,79 @@ function classificar(atual, novo) {
     return achados;
 }
 
-function comparar_com_o_novo(arquivos) {
-    const dir = path.join(DIR_RETRATOS, "_novo");
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-
+/* Os dois formatadores num arquivo. As saídas só voltam se forem diferentes: são elas que se grava para o diff. */
+function comparar_formatadores(arquivo, base) {
     const tentar = (texto, formatador) => {
         try {
             return formatar(texto, formatador);
         } catch (e) {
-            return { erro: e.message, ms: 0 };
+            return { erro: e.message };
         }
     };
+    const texto = ler(arquivo);
+    const atual = tentar(texto, "atual");
+    const novo = tentar(texto, "novo");
+    const r = { nome: path.relative(base, arquivo) || arquivo, erro_atual: atual.erro, erro_novo: novo.erro };
+    if (novo.erro) return r;
+
+    const de_novo = tentar(novo.saida, "novo");
+    r.instavel = de_novo.saida !== novo.saida;
+    r.erro_de_novo = de_novo.erro;
+    r.estrutura_mudou = analisar(novo.saida).erros.length > 0 || forma(texto) != forma(novo.saida);
+    if (!atual.erro && atual.saida !== novo.saida)
+        r.diferenca = { atual: atual.saida, novo: novo.saida, categorias: classificar(atual.saida, novo.saida) };
+    return r;
+}
+
+/* Quanto cada formatador leva por texto, um de cada vez e sem mais nada rodando: medido em 2026-12-31, uma única thread
+ * trabalhando ao lado já aumenta os tempos em 5% a 10%, e quatro, em 15% a 40%. Quem não formata conta zero. */
+function medir_formatadores(textos) {
+    const tempos = { atual: [], novo: [] };
+    for (const texto of textos) {
+        for (const formatador of ["atual", "novo"]) {
+            let ms = 0;
+            try {
+                ms = cronometrar(texto, formatador).ms;
+            } catch {}
+            tempos[formatador].push(ms);
+        }
+    }
+    return tempos;
+}
+
+async function comparar_com_o_novo(arquivos, sem_tempos) {
+    const dir = path.join(DIR_RETRATOS, "_novo");
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+
+    const comparacao = processar_todos(arquivos, "comparar_formatadores");
+    // * Enquanto as threads trabalham, esta lê os arquivos; só mede depois que elas terminam
+    const textos = sem_tempos ? [] : arquivos.map(([arquivo]) => ler(arquivo));
+    const comparados = await comparacao;
+    const tempos = medir_formatadores(textos);
+
     const iguais = [], so_novo = [], so_atual = [], nenhum = [], instavel = [], estrutura = [];
     const categorias = {};
-    const tempos = { atual: [], novo: [] };
     let diferentes = 0;
-    arquivos.forEach(([arquivo, base], i) => {
-        const nome = path.relative(base, arquivo) || arquivo;
-        const texto = ler(arquivo);
-        const atual = tentar(texto, "atual");
-        const novo = tentar(texto, "novo");
-        tempos.atual.push(atual.ms);
-        tempos.novo.push(novo.ms);
-        if (novo.erro) {
-            (atual.erro ? nenhum : so_atual).push(`${nome}: ${novo.erro}`);
+    comparados.forEach(({ nome, erro_atual, erro_novo, erro_de_novo, diferenca, ...r }, i) => {
+        if (erro_novo) {
+            (erro_atual ? nenhum : so_atual).push(`${nome}: ${erro_novo}`);
             return;
         }
+        if (r.instavel) instavel.push(`${nome}${erro_de_novo ? ": " + erro_de_novo : ""}`);
+        if (r.estrutura_mudou) estrutura.push(nome);
 
-        const de_novo = tentar(novo.saida, "novo");
-        if (de_novo.saida !== novo.saida) instavel.push(`${nome}${de_novo.erro ? ": " + de_novo.erro : ""}`);
-        if (analisar(novo.saida).erros.length || forma(texto) != forma(novo.saida)) estrutura.push(nome);
-
-        if (atual.erro) so_novo.push(`${nome}: ${atual.erro}`);
-        else if (atual.saida === novo.saida) iguais.push(nome);
+        if (erro_atual) so_novo.push(`${nome}: ${erro_atual}`);
+        else if (!diferenca) iguais.push(nome);
         else {
             diferentes++;
-            const gravar = (sufixo, saida) => {
-                const p = path.join(dir, `${String(i).padStart(4, "0")}.${sufixo}.lsp`);
-                fs.writeFileSync(p, saida);
+            const gravar = (formatador) => {
+                const p = path.join(dir, `${String(i).padStart(4, "0")}.${formatador}.lsp`);
+                fs.writeFileSync(p, diferenca[formatador]);
                 return p;
             };
-            const diff = `git diff --no-index "${gravar("atual", atual.saida)}" "${gravar("novo", novo.saida)}"`;
-            for (const [c, { vezes, linha }] of Object.entries(classificar(atual.saida, novo.saida)))
+            const diff = `git diff --no-index "${gravar("atual")}" "${gravar("novo")}"`;
+            for (const [c, { vezes, linha }] of Object.entries(diferenca.categorias))
                 (categorias[c] = categorias[c] || []).push(`${nome}: ${vezes}x, a primeira na linha ${linha}\n      ${diff}`);
         }
     });
@@ -531,7 +568,7 @@ function comparar_com_o_novo(arquivos) {
     console.log(`Arquivos: ${total}`);
     console.log(`Formatam no atual: ${iguais.length + diferentes + so_atual.length}; no novo: ${iguais.length + diferentes + so_novo.length}`);
     console.log(`Saída idêntica: ${iguais.length}; diferente: ${diferentes}`);
-    for (const f of ["atual", "novo"]) console.log(`Tempo do ${f}: ${soma(tempos[f])} ms no total, ${maior(tempos[f])} ms no pior arquivo`);
+    if (!sem_tempos) for (const f of ["atual", "novo"]) console.log(`Tempo do ${f}: ${soma(tempos[f])} ms no total, ${maior(tempos[f])} ms no pior arquivo`);
     bloco("Formatam no atual e não no novo", so_atual);
     bloco("Formatam só no novo", so_novo, 60);
     bloco("Não formatam em nenhum", nenhum);
@@ -619,7 +656,7 @@ async function comparar_sem_formatar_sql(arquivos) {
 }
 
 /* O que as threads sabem fazer com um arquivo */
-const TAREFAS = { processar, conferir_sem_sql };
+const TAREFAS = { processar, comparar_formatadores, conferir_sem_sql };
 
 async function main() {
     const opt = args();
@@ -636,7 +673,7 @@ async function main() {
     }
     if (opt.filtro) arquivos = arquivos.filter(([a]) => a.includes(opt.filtro));
 
-    if (opt.novo) return comparar_com_o_novo(arquivos);
+    if (opt.novo) return comparar_com_o_novo(arquivos, opt.sem_tempos);
     if (opt.sem_sql) return comparar_sem_formatar_sql(arquivos);
 
     const res = await processar_todos(arquivos, "processar");
