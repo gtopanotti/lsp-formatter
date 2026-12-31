@@ -62,6 +62,8 @@ suite("Limpeza do out/ antes de compilar", () => {
         fs.symlinkSync(path.join(raiz, "fora"), path.join(raiz, "out"), "junction");
         assert.throws(limpar, /não é uma pasta de verdade/);
         assert.ok(existe("fora/importante.js"));
+        // o rmSync do VS Code apaga "fora" primeiro e deixa para trás, sem erro, a junção que ficou sem destino
+        fs.unlinkSync(path.join(raiz, "out"));
     });
 
     test("sem o src/, dá erro e não apaga nada", () => {
