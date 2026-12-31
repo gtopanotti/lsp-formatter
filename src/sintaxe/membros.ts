@@ -1,7 +1,7 @@
 import { Arvore, Chamada, CursorSql, Expressao, Membro, Variavel, e_no, percorrer } from "./arvore";
 import { ler_select } from "./colunas_do_select";
 import { ler_parametro } from "./funcoes";
-import { colher_nos } from "./nos_do_fonte";
+import { NosDoFonte, colher_nos } from "./nos_do_fonte";
 import { Trecho, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
 import { texto_do_sql } from "./partes_do_sql";
 import { dimensoes_legiveis } from "./simbolos";
@@ -37,6 +37,8 @@ const DO_CURSOR = [
     propriedade("Achou"),
     propriedade("NaoAchou"),
 ];
+
+const E_DO_CURSOR = new Set(DO_CURSOR.map(({ nome }) => nome.toLowerCase()));
 
 /* Só os que regra real usa: a lista não está no catálogo das nativas */
 const DA_LISTA = [
@@ -140,6 +142,58 @@ export function listar_membros(texto: string, arvore: Arvore, objeto: Objeto, of
     return [...por_nome.values()];
 }
 
+export interface ColunaDeFora {
+    /* O "Cur_X.CodEmp" */
+    membro: Membro;
+    coluna: Token;
+    /* As colunas que o cursor tem ali */
+    colunas: string[];
+    /* O último SELECT acima */
+    select: CursorSql;
+}
+
+/* As colunas que o fonte lê de um cursor e que nenhum dos SELECT que podem valer ali traz. Só quando se sabe o nome de
+ * todas as que ele traz. "grupo_de" diz qual é a variável que está no offset; undefined se não se sabe. */
+export function achar_colunas_de_fora(
+    texto: string,
+    arvore: Arvore,
+    { cursores, membros, chamadas }: NosDoFonte,
+    grupo_de: (offset: number) => number | undefined
+): ColunaDeFora[] {
+    const sqls = new Map<number, CursorSql[]>();
+    for (const c of cursores) {
+        const grupo = c.alvo.objeto.tipo === "nome" ? grupo_de(c.alvo.objeto.token.inicio) : undefined;
+        if (grupo !== undefined) sqls.set(grupo, [...(sqls.get(grupo) ?? []), c]);
+    }
+    const lidos = new Map<CursorSql, string[] | undefined>();
+    const ler = (c: CursorSql) => {
+        if (!lidos.has(c)) {
+            const { colunas, completa } = ler_select(texto, c.sql);
+            const nomes = colunas.flatMap(({ nome }) => nome ?? []);
+            // * Conta ou função sem apelido: o nome quem dá é o banco
+            lidos.set(c, completa && nomes.length && nomes.length === colunas.length ? nomes : undefined);
+        }
+        return lidos.get(c);
+    };
+    const metodos = new Set<Expressao>(chamadas.map((c) => c.funcao));
+
+    const de_fora: ColunaDeFora[] = [];
+    for (const membro of membros) {
+        const { objeto, nome } = membro;
+        if (objeto.tipo !== "nome" || !nome || metodos.has(membro) || E_DO_CURSOR.has(nome.valor)) continue;
+        const grupo = grupo_de(objeto.token.inicio);
+        const do_cursor = grupo === undefined ? undefined : sqls.get(grupo);
+        if (!do_cursor) continue;
+        const valem = sqls_que_valem(arvore, do_cursor, membro.inicio);
+        const colunas = valem.map(ler);
+        if (!colunas.length || !colunas.every((c): c is string[] => c !== undefined)) continue;
+        const todas = colunas.flat();
+        if (!todas.some((c) => c.toLowerCase() === nome.valor))
+            de_fora.push({ membro, coluna: nome, colunas: todas, select: valem[0] });
+    }
+    return de_fora;
+}
+
 /* As ocorrências da mesma variável, pela regra de escopo do F12, e as declarações dela */
 function achar_variavel(arvore: Arvore, raiz: Token): { iguais: Set<number>; declaradas: Variavel[] } {
     const ocorrencias = listar_ocorrencias(arvore).filter((o) => o.especie === "variavel" && o.valor === raiz.valor);
@@ -218,19 +272,36 @@ function ler_colunas(texto: string, { sql }: CursorSql): { colunas: MembroDoObje
     };
 }
 
-/* Os SQLs que o cursor pode ter na posição: o último acima e, enquanto ele estiver num trecho que pode não
- * ter sido executado (um "Se" que já acabou), também os anteriores. Se nenhum for certo, o SQL pode vir de
- * outra função. */
-function sqls_que_valem(arvore: Arvore, sqls: CursorSql[], pos: number): CursorSql[] {
-    if (sqls.length < 2) return sqls;
-    const funcoes: Trecho[] = [];
-    const ramos: (Trecho & { senao?: Trecho })[] = [];
+interface Caminhos {
+    funcoes: Trecho[];
+    /* Os trechos que podem não ser executados */
+    ramos: (Trecho & { senao?: Trecho })[];
+}
+
+/* Quem confere todas as colunas do fonte pergunta muitas vezes pela mesma árvore */
+const CAMINHOS = new WeakMap<Arvore, Caminhos>();
+
+function ler_caminhos(arvore: Arvore): Caminhos {
+    const lidos = CAMINHOS.get(arvore);
+    if (lidos) return lidos;
+    const caminhos: Caminhos = { funcoes: [], ramos: [] };
+    const { funcoes, ramos } = caminhos;
     percorrer(arvore.programa, (e) => {
         if (!e_no(e)) return;
         if (e.tipo === "funcao") funcoes.push(e);
         else if (e.tipo === "se" && e.corpo) ramos.push({ inicio: e.corpo.inicio, fim: e.corpo.fim, senao: e.senao });
         else if (e.tipo === "senao" || e.tipo === "enquanto" || e.tipo === "para") ramos.push(e);
     });
+    CAMINHOS.set(arvore, caminhos);
+    return caminhos;
+}
+
+/* Os SQLs que o cursor pode ter na posição: o último acima e, enquanto ele estiver num trecho que pode não
+ * ter sido executado (um "Se" que já acabou), também os anteriores. Se nenhum for certo, o SQL pode vir de
+ * outra função. */
+function sqls_que_valem(arvore: Arvore, sqls: CursorSql[], pos: number): CursorSql[] {
+    if (sqls.length < 2) return sqls;
+    const { funcoes, ramos } = ler_caminhos(arvore);
 
     const funcao_em = (lugar: number) => funcoes.find((f) => contem(f, lugar));
     const na_funcao = sqls.filter((sql) => funcao_em(sql.inicio) === funcao_em(pos));

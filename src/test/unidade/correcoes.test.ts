@@ -90,6 +90,19 @@ suite("Correções da lâmpada: avisos (D3)", () => {
     const CURSOR = 'Acrescentar "Definir Cursor C;"';
     const definir = (texto: string, corrigido: string) => corrige(texto, CURSOR, corrigido, "definirFaltando");
 
+    test("caractere que não existe no Windows-1252: o equivalente, se houver", () => {
+        corrige("@ a → b @", 'Trocar "→" por "->"', "@ a -> b @", "caractereInvalido");
+        corrige('aX = "na\u0303o";', 'Trocar "a\u0303" por "ã"', 'aX = "não";', "caractereInvalido");
+        corrige("@ nX\u200b @", "Tirar o caractere invisível", "@ nX @", "caractereInvalido");
+        nao_corrige("@ 😀 @", "caractereInvalido");
+    });
+
+    test("coluna que não está no SELECT: a de nome parecido, se houver", () => {
+        const com = (coluna: string) => `Definir Cursor C;\nC.SQL "SELECT CodEmp FROM T";\nnX = C.${coluna};`;
+        corrige(com("CodEm"), 'Trocar "CodEm" por "CodEmp"', com("CodEmp"), "colunaForaDoSelect");
+        nao_corrige(com("CodFil"), "colunaForaDoSelect");
+    });
+
     test("nome parecido: troca em todos os lugares, com o do SQL", () => {
         corrige(
             'nCodMsg = 1;\nnX = nCodMg;\nExecSql "DELETE FROM T WHERE A = :nCodMg";',

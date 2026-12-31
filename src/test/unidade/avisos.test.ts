@@ -61,6 +61,20 @@ suite("Avisos das regras da linguagem", () => {
         assert.strictEqual(da_regra("comentarioSemFechar", "@ a")[0].sugestao, undefined);
     });
 
+    test("caractereInvalido: em qualquer lugar, até com erro de sintaxe", () => {
+        const acusados = (texto: string) =>
+            da_regra("caractereInvalido", texto)
+                .filter((p) => p.codigo !== "sintaxe")
+                .map((p) => texto.slice(p.inicio, p.fim));
+        assert.deepStrictEqual(acusados('@ a → b @ aX = "≤ 😀"; Se ('), ["→", "≤", "😀"]);
+        // * Os que não aparecem na tela, e o "ã" em dois caracteres
+        acusa("caractereInvalido", "nX = 1; @ na\u0303o\u200b @", "a\u0303", "\u200b");
+        assert.match(da_regra("caractereInvalido", "@ \u200b @")[0].mensagem, /^Caractere invisível \(U\+200B\) não existe/);
+        // * No código, que já tem o erro de sintaxe, só o que dá para consertar
+        assert.deepStrictEqual(acusados("nX = 1; 😀\nSe (nX ≤ 1\u200b) nY = 1;"), ["≤", "\u200b"]);
+        aceita("caractereInvalido", '@ ação – “x” € ™ … \u00a0 @ aX = "Š ž º ª";', "@ a\ufffd\ufffdo @");
+    });
+
     test("nomeParecido: variável que não recebe valor", () => {
         acusa("nomeParecido", "nCodMsg = 1;\nnTotal = nCodMg + 1;\nnTotal = nCodMg;", "nCodMg");
         const [aviso] = da_regra("nomeParecido", "nCodMsg = 1;\nnTotal = nCodMg;");
@@ -186,6 +200,48 @@ suite("Avisos das regras da linguagem", () => {
             // * Só o Gestão de Pessoas (HCM) tem: não está no catálogo, que é o do ERP
             "RetFunEmp(1, 1, 1, DatSis);"
         );
+    });
+
+    test("funcaoSemCorpo: a que é chamada e só tem o Definir Funcao", () => {
+        const [aviso] = da_regra("funcaoSemCorpo", "Definir Funcao Somar();\nSomar(); SOMAR();");
+        assert.deepStrictEqual([aviso.inicio, aviso.fim, aviso.funcao_de_fora], [15, 20, "somar"]);
+        acusa("funcaoSemCorpo", "Definir Funcao Somar();\nSomar();\n/* Funcao Somar(); { } */", "Somar");
+        aceita(
+            "funcaoSemCorpo",
+            "Definir Funcao Somar();",
+            "Definir Funcao Somar();\nSomar();\nFuncao Somar(); { }",
+            "Somar();",
+            "Definir Funcao IntParaAlfa();\nIntParaAlfa(nX, aX);"
+        );
+    });
+
+    test("colunaForaDoSelect: a que nenhum SELECT que pode valer ali traz", () => {
+        const com = (sql: string, resto: string) => `Definir Cursor C;\nC.SQL ${sql};\nC.AbrirCursor();\n${resto}`;
+        const sql = '"SELECT CodEmp, MAX(VlrLiq) Maior, T.NumNfv AS Nota FROM T"';
+        acusa("colunaForaDoSelect", com(sql, "nX = C.CODEMP + C.CodFil + C.codfil + C.NumNfv; Se (C.Achou) nY = C.Nota;"), "CodFil", "NumNfv");
+        assert.match(da_regra("colunaForaDoSelect", com(sql, "nX = C.CodFil;"))[0].mensagem, /SELECT deste cursor \(linha 2\): acrescente-a/);
+        assert.match(da_regra("colunaForaDoSelect", com(sql, "nX = C.CodEmpp;"))[0].mensagem, /Seria "CodEmp"\?$/);
+        aceita(
+            "colunaForaDoSelect",
+            com('"SELECT * FROM T"', "nX = C.CodFil;"),
+            com('"SELECT T.*, CodEmp FROM T"', "nX = C.CodFil;"),
+            com('"SELECT " + aCol + " FROM T"', "nX = C.CodFil;"),
+            com("aSql", "nX = C.CodFil;"),
+            // * O nome da conta sem apelido quem dá é o banco
+            com('"SELECT CodEmp, MAX(VlrLiq) FROM T"', "nX = C.Expr2;"),
+            // * Sem o "Definir", o cursor é de outro arquivo
+            'C.SQL "SELECT CodEmp FROM T";\nnX = C.CodFil;'
+        );
+    });
+
+    test("colunaForaDoSelect: com mais de um SELECT, os que podem ter sido executados", () => {
+        const [a, b] = ['C.SQL "SELECT CodA FROM T";', 'C.SQL "SELECT CodB FROM T";'];
+        const definir = "Definir Cursor C;\n";
+        acusa("colunaForaDoSelect", `${definir}${a} nX = C.CodA; ${b} nX = C.CodA;`, "CodA");
+        aceita("colunaForaDoSelect", `${definir}${a} Se (nY = 1) { ${b} } nX = C.CodA + C.CodB;`);
+        // * Cada função pode ter o seu cursor de mesmo nome
+        const funcao = (nome: string, resto: string) => `Funcao ${nome}(); { ${definir}${resto} }\n`;
+        aceita("colunaForaDoSelect", funcao("Um", `${a} nX = C.CodA;`) + funcao("Dois", `${b} nX = C.CodB;`));
     });
 
     test("função que não está no arquivo: diz qual é, para procurar nos outros", () => {

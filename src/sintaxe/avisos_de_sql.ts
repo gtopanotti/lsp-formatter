@@ -1,13 +1,16 @@
 import { E_PALAVRA, achar_apelido, ler_select } from "./colunas_do_select";
+import { comparar_nomes } from "./avisos_de_nomes";
+import { achar_colunas_de_fora } from "./membros";
 import { nome_da_funcao } from "./nos_do_fonte";
 import { Ocorrencia, Trecho, agrupar } from "./ocorrencias";
 import { FIM_DO_FROM, ParteDoSql, partes_da_expressao } from "./partes_do_sql";
 import { Aviso, Fonte, Regra } from "./regras";
 
-/* cursorSemFechar, colunasDoCursor e sqlSenior2 */
+/* cursorSemFechar, colunaForaDoSelect, colunasDoCursor e sqlSenior2 */
 export function avisar_sql(fonte: Fonte, ligada: (regra: Regra) => boolean): Aviso[] {
     return [
         ...(ligada("cursorSemFechar") ? cursores_sem_fechar(fonte) : []),
+        ...(ligada("colunaForaDoSelect") ? colunas_de_fora(fonte) : []),
         ...(ligada("colunasDoCursor") ? colunas_diferentes(fonte) : []),
         ...(ligada("sqlSenior2") ? fora_do_senior2(fonte) : []),
     ];
@@ -56,6 +59,36 @@ function cursores_sem_fechar({ ocorrencias, nos }: Fonte): Aviso[] {
                 inicio,
                 fim,
             });
+    return avisos;
+}
+
+/* Um aviso por coluna de cada cursor, no primeiro lugar em que ela aparece. Cursor sem "Definir" aqui é de outro arquivo,
+ * e o SELECT pode ser de lá. */
+function colunas_de_fora({ texto, arvore, ocorrencias, nos }: Fonte): Aviso[] {
+    const grupos = ler_grupos(ocorrencias);
+    const definidos = new Set(ocorrencias.filter((o) => o.papel === "declaracao").map((o) => grupos.get(o.inicio)));
+    const grupo_de = (offset: number) => {
+        const grupo = grupos.get(offset);
+        return definidos.has(grupo) ? grupo : undefined;
+    };
+    const vistas = new Set<string>();
+    const avisos: Aviso[] = [];
+    for (const { membro, coluna, colunas, select } of achar_colunas_de_fora(texto, arvore, nos, grupo_de)) {
+        const chave = `${grupos.get(membro.inicio)}.${coluna.valor}`;
+        if (vistas.has(chave)) continue;
+        vistas.add(chave);
+        const certa = colunas.find((c) => comparar_nomes(coluna.valor, c.toLowerCase()) === "certa");
+        const linha = texto.slice(0, select.inicio).split("\n").length;
+        avisos.push({
+            codigo: "colunaForaDoSelect",
+            mensagem:
+                `A coluna "${coluna.texto}" não está no SELECT deste cursor (linha ${linha})` +
+                (certa ? `. Seria "${certa}"?` : ": acrescente-a lá ou confira o nome"),
+            inicio: coluna.inicio,
+            fim: coluna.fim,
+            conserto: certa ? { tipo: "trocar", por: certa } : undefined,
+        });
+    }
     return avisos;
 }
 

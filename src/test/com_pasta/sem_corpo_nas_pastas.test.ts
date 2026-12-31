@@ -50,10 +50,15 @@ suite("Aviso de função que não está em lugar nenhum (D4)", () => {
         gravar("d4_pastas/outra_tela/interface.lsp", "Funcao DeOutraTela(); { }");
         gravar(
             "d4_pastas/tela/acao.lsp",
-            "Definir Funcao Declarada();\nDeclarada();\nDaGlobal();\nDaTela();\nDeOutraTela();\nNaoExiste();\nNaoExiste();"
+            "Definir Funcao Declarada();\nDefinir Funcao DaGlobal();\nDeclarada();\nDaGlobal();\nDaTela();\nDeOutraTela();\nNaoExiste();\nNaoExiste();"
         );
         const documento = await abrir("d4_pastas/tela/acao.lsp");
-        await ficar(documento, "funcaoSemDefinir DeOutraTela", "funcaoSemDefinir NaoExiste");
+        await ficar(
+            documento,
+            "funcaoSemCorpo Declarada",
+            "funcaoSemDefinir DeOutraTela",
+            "funcaoSemDefinir NaoExiste"
+        );
     });
 
     test("com nome parecido, também só acusa se ela não existir em outro arquivo", async () => {

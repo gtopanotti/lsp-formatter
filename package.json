@@ -119,6 +119,12 @@
                     "scope": "resource",
                     "description": "Linha com mais de 255 caracteres. Aparece como informação, não como aviso."
                 },
+                "lsp.avisos.caractereInvalido": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Caractere que não existe no Windows-1252, a codificação das regras no ERP (\"→\", \"≤\", emoji, espaço invisível): lá ele vira \"?\"."
+                },
                 "lsp.avisos.nomeParecido": {
                     "type": "boolean",
                     "default": true,
@@ -148,6 +154,18 @@
                     "default": true,
                     "scope": "resource",
                     "description": "Função que não é nativa, não tem \"Definir Funcao\" e não está neste arquivo, nos outros da pasta nem nas pastas acima, até a que está aberta no VS Code."
+                },
+                "lsp.avisos.funcaoSemCorpo": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Função chamada que só tem o \"Definir Funcao\": o corpo não está neste arquivo, nos outros da pasta nem nas pastas acima, até a que está aberta no VS Code."
+                },
+                "lsp.avisos.colunaForaDoSelect": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Coluna lida de um cursor (\"Cur_X.CodEmp\") que não está no SELECT dele. Só acusa quando dá para saber todas as colunas: não com \"SELECT *\", com conta sem apelido nem com pedaço que vem de variável."
                 },
                 "lsp.avisos.variavelSemValor": {
                     "type": "boolean",

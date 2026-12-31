@@ -23,7 +23,7 @@ interface Variavel {
     lida_sem_valor?: Ocorrencia;
 }
 
-/* nomeParecido, definirFaltando, variavelSemValor e funcaoSemDefinir. No máximo um aviso por nome, no
+/* nomeParecido, definirFaltando, variavelSemValor, funcaoSemDefinir e funcaoSemCorpo. No máximo um aviso por nome, no
  * primeiro lugar em que ele aparece: a causa é a mesma nos outros. */
 export function avisar_nomes(fonte: Fonte, ligada: (regra: Regra) => boolean): Aviso[] {
     return [...avisar_variaveis(fonte, ligada), ...avisar_funcoes(fonte, ligada)];
@@ -155,7 +155,6 @@ function achar_parecido(
 }
 
 function avisar_funcoes({ texto, ocorrencias, nos }: Fonte, ligada: (regra: Regra) => boolean): Aviso[] {
-    if (!ligada("nomeParecido") && !ligada("funcaoSemDefinir")) return [];
     const funcoes = ocorrencias.filter((o) => o.especie === "funcao");
     const conhecidas = new Map<string, string>();
     for (const o of funcoes) if (o.papel !== "uso") conhecidas.set(o.valor, texto.slice(o.inicio, o.fim));
@@ -163,7 +162,8 @@ function avisar_funcoes({ texto, ocorrencias, nos }: Fonte, ligada: (regra: Regr
     // * Sem saber os parâmetros, não dá para escrever o "Definir Funcao" de quem os recebe
     const com_parametros = new Set(nos.chamadas.filter((c) => c.argumentos.length).map(nome_da_funcao));
 
-    const avisos: Aviso[] = [];
+    const avisos: Aviso[] = ligada("funcaoSemCorpo") ? funcoes_sem_corpo(texto, funcoes) : [];
+    if (!ligada("nomeParecido") && !ligada("funcaoSemDefinir")) return avisos;
     const vistas = new Set<string>();
     for (const { valor, papel, inicio, fim } of funcoes) {
         if (papel !== "uso" || vistas.has(valor) || conhecidas.has(valor)) continue;
@@ -195,6 +195,29 @@ function avisar_funcoes({ texto, ocorrencias, nos }: Fonte, ligada: (regra: Regr
                 inicio,
                 fim,
             });
+    }
+    return avisos;
+}
+
+/* As chamadas que só têm o "Definir Funcao". O corpo pode estar em outro arquivo, e quem o procura é quem chama. A que
+ * ninguém chama aqui é só uma declaração que sobrou: regra em produção tem dessas, e funciona. */
+function funcoes_sem_corpo(texto: string, funcoes: Ocorrencia[]): Aviso[] {
+    const chamadas = new Set(funcoes.filter((o) => o.papel === "uso").map((o) => o.valor));
+    const vistas = new Set(funcoes.filter((o) => o.papel === "implementacao").map((o) => o.valor));
+    const avisos: Aviso[] = [];
+    for (const { valor, papel, inicio, fim } of funcoes) {
+        if (papel !== "declaracao" || !chamadas.has(valor) || vistas.has(valor)) continue;
+        if (achar_nativa(valor) || e_nativa_do_hcm(valor)) continue;
+        vistas.add(valor);
+        avisos.push({
+            codigo: "funcaoSemCorpo",
+            mensagem:
+                `A função "${texto.slice(inicio, fim)}" é chamada aqui, mas só tem o "Definir Funcao": o corpo dela não ` +
+                "está neste arquivo, nos outros da pasta nem nas pastas acima",
+            funcao_de_fora: valor,
+            inicio,
+            fim,
+        });
     }
     return avisos;
 }

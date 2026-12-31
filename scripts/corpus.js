@@ -38,6 +38,7 @@ const FORMATADOR_PADRAO = require(path.join(RAIZ, "package.json")).contributes.c
 
 const formatadores = require(path.join(OUT, "formatar"));
 const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"));
+const { decodificar } = require(path.join(RAIZ, "out", "decodificar"));
 const { analisar } = require(path.join(SINTAXE, "analisar"));
 const { e_no, imprimir_original, percorrer } = require(path.join(SINTAXE, "arvore"));
 const { ler_tokens } = require(path.join(SINTAXE, "tokens"));
@@ -95,11 +96,7 @@ function listar(pasta, padrao, ignorar, lista = []) {
 }
 
 function ler(arquivo) {
-    const b = fs.readFileSync(arquivo);
-    let t = b.toString("utf8");
-    if (t.includes("\uFFFD")) t = b.toString("latin1");
-    if (t.charCodeAt(0) == 0xfeff) t = t.slice(1);
-    return t;
+    return decodificar(fs.readFileSync(arquivo));
 }
 
 function cronometrar(texto, formatador, formatar_sql = true) {

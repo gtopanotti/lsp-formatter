@@ -135,7 +135,7 @@ export function ler_problemas(documento: vscode.TextDocument): { texto: string; 
     const texto = documento.getText();
     const ligadas = { ...vscode.workspace.getConfiguration("lsp", documento).get<RegrasLigadas>("avisos") };
     // * Ainda sem arquivo, não há pasta em que procurar: seria acusar qualquer função que não está no trecho
-    if (documento.isUntitled) ligadas.funcaoSemDefinir = false;
+    if (documento.isUntitled) ligadas.funcaoSemDefinir = ligadas.funcaoSemCorpo = false;
     const arvore = analisar(texto);
     return { texto, arvore, problemas: listar_problemas(texto, arvore, ligadas) };
 }

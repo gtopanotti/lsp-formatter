@@ -83,7 +83,9 @@ function montar(texto: string, arvore: Arvore, { inicio, fim, conserto }: Proble
             return [
                 [
                     {
-                        titulo: `Trocar "${texto.slice(inicio, fim)}" por "${conserto.por}"`,
+                        titulo: conserto.por
+                            ? `Trocar "${texto.slice(inicio, fim)}" por "${conserto.por}"`
+                            : "Tirar o caractere invisível",
                         trocas: [{ inicio, fim, texto: conserto.por }],
                         preferida: true,
                     },
