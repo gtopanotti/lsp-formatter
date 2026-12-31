@@ -185,6 +185,12 @@ export class LSPParser {
         if (start && start.toUpperCase() == "{") return "}";
         return undefined;
     }
+    /* A chamada de método é do operando: em "aX = wsX.Metodo(nY)", o "(" é do "wsX.Metodo", e não da atribuição toda */
+    private parse_operando(): Ast {
+        return this.maybe_call(() =>
+            this.maybe_var_dot(() => this.parse_atom())
+        );
+    }
     private maybe_binary(left: Ast, my_prec): Ast {
         var tok = this.is_op() || this.is_kw("E") || this.is_kw("OU");
         if (tok) {
@@ -197,7 +203,7 @@ export class LSPParser {
                         operator: tok.value,
                         left: left,
                         right: this.maybe_binary(
-                            this.maybe_var_dot(() => this.parse_atom()),
+                            this.parse_operando(),
                             his_prec
                         ),
                     },
@@ -249,8 +255,7 @@ export class LSPParser {
     private parse_call_arg(func, args: any[]) {
         if (this.is_var_type()) return this.parse_var_type(this.token.next());
         if (
-            func &&
-            !Array.isArray(func.value) &&
+            typeof func?.value == "string" &&
             func.value.toLowerCase() == "execsqlex"
         )
             if (args && args.length == 0)
@@ -640,10 +645,7 @@ export class LSPParser {
     private parse_expression(): Ast {
         return this.maybe_comando_composto(() => {
             return this.maybe_call(() => {
-                return this.maybe_binary(
-                    this.maybe_var_dot(() => this.parse_atom()),
-                    0
-                );
+                return this.maybe_binary(this.parse_operando(), 0);
             });
         });
     }
