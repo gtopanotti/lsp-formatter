@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { IndiceDeFuncoes } from "../../indice_de_funcoes";
-import { ate, chega_a } from "../apoio";
+import { apagar, ate, chega_a } from "../apoio";
 
 const { workspace, commands } = vscode;
 
@@ -66,15 +66,11 @@ suite("Procurar função em todos os arquivos, Ctrl+T (E5)", () => {
         assert.ok(documento.isClosed, "o documento não fechou");
     }
 
-    /* Insiste um pouco: o VS Code pode estar segurando a pasta */
-    const apagar = (nome: string) =>
-        fs.rmSync(no_disco(nome), { recursive: true, maxRetries: 5, retryDelay: 200 });
-
     /* Cada teste começa e termina só com o arquivo inicial */
     teardown(async () => {
         await commands.executeCommand("workbench.action.closeAllEditors");
         for (const nome of fs.readdirSync(raiz))
-            if (nome !== "inicial.lsp") apagar(nome);
+            if (nome !== "inicial.lsp") await apagar(no_disco(nome));
         await ate_achar(INICIAL);
     });
 
@@ -177,7 +173,7 @@ suite("Procurar função em todos os arquivos, Ctrl+T (E5)", () => {
         gravar("a.lsp", "Funcao A(); { }");
         const documento = await workspace.openTextDocument(uri("a.lsp"));
         await ate_achar("A a.lsp:0:7", INICIAL);
-        apagar("a.lsp");
+        await apagar(no_disco("a.lsp"));
         await ate_achar(INICIAL);
         assert.ok(!documento.isClosed);
 
@@ -199,7 +195,7 @@ suite("Procurar função em todos os arquivos, Ctrl+T (E5)", () => {
         fs.renameSync(no_disco("outra"), no_disco("q"));
         await ate_achar("A velha/sub/a.lsp:0:7", "B q/sub/a.lsp:1:7", INICIAL);
 
-        apagar("q");
+        await apagar(no_disco("q"));
         await ate_achar("A velha/sub/a.lsp:0:7", INICIAL);
     });
 

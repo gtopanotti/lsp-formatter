@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { apagar } from "../apoio";
 
 const { ConfigurationTarget, commands, workspace } = vscode;
 
@@ -14,7 +15,7 @@ suite("Ficha do identificador de regra (I4)", () => {
     suiteTeardown(async () => {
         await mostrar();
         await commands.executeCommand("workbench.action.closeAllEditors");
-        fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        await apagar(pasta);
     });
 
     async function fichas(nome: string, texto = "@ Regra @\nnX = 1;\n") {

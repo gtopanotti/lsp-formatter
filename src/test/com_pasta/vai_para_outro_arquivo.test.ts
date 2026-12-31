@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { BuscaDoCorpo } from "../../busca_do_corpo";
-import { ate, chega_a, esperar } from "../apoio";
+import { apagar, ate, chega_a, esperar } from "../apoio";
 
 const { workspace, commands } = vscode;
 
@@ -55,7 +55,7 @@ suite("Função implementada em outro arquivo (E6)", () => {
 
     teardown(async () => {
         await commands.executeCommand("workbench.action.closeAllEditors");
-        for (const nome of criados) fs.rmSync(no_disco(nome), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        for (const nome of criados) await apagar(no_disco(nome));
         criados.clear();
     });
 

@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import { ate, esperar } from "../apoio";
+import { apagar, ate, esperar } from "../apoio";
 
 const abrirTexto = (content: string, language = "lsp") => vscode.workspace.openTextDocument({ language, content });
 
@@ -248,7 +248,7 @@ suite("Formatar com erro (D1)", () => {
         } finally {
             await config.update("formatOnSave", undefined, vscode.ConfigurationTarget.Global, true);
             await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-            fs.rmSync(pasta, { recursive: true, force: true });
+            await apagar(pasta);
         }
     });
 });

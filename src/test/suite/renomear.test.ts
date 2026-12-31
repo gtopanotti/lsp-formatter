@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { apagar } from "../apoio";
 
 suite("Renomear (E4)", () => {
     const FONTE = [
@@ -78,8 +79,7 @@ suite("Renomear (E4)", () => {
             await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
         } finally {
             window.showWarningMessage = original;
-            // * O VS Code ainda pode estar segurando a pasta
-            fs.rmSync(pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+            await apagar(pasta);
         }
     });
 });

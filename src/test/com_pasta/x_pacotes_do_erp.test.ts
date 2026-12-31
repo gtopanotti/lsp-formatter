@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { e_arquivo_lsp, listar_pastas_abertas } from "../../arquivos";
+import { apagar } from "../apoio";
 
 const { workspace, commands, window } = vscode;
 
@@ -48,8 +49,7 @@ suite("Fontes dos pacotes exportados do ERP (R1)", () => {
         window.showWarningMessage = mostrar_aviso;
         await commands.executeCommand("workbench.action.closeAllEditors");
         for (const nome of fs.readdirSync(raiz))
-            if (nome !== "inicial.lsp")
-                fs.rmSync(no_disco(nome), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+            if (nome !== "inicial.lsp") await apagar(no_disco(nome));
     });
 
     test("quais arquivos são de pacote: o VS Code, o Ctrl+T e as outras buscas concordam", async () => {

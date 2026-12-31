@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
+import { apagar } from "../apoio";
 
 const { ConfigurationTarget, window, workspace } = vscode;
 
@@ -26,8 +27,7 @@ suite("lsp.formatarSql na configuração da pasta, ao salvar (F4)", () => {
         await na_pasta("formatador");
         await na_pasta("formatarSql");
         await vscode.commands.executeCommand("workbench.action.closeAllEditors");
-        for (const nome of [regras, path.join(pasta.fsPath, ".vscode")])
-            fs.rmSync(nome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        for (const nome of [regras, path.join(pasta.fsPath, ".vscode")]) await apagar(nome);
     });
 
     const SQL = '"select A \\\n\tfrom T   \\\nwhere B = :nX"';

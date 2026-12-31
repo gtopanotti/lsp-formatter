@@ -1,4 +1,5 @@
 import * as assert from "assert";
+import * as fs from "fs";
 import * as vscode from "vscode";
 import { LSPCompletionItemProvider } from "../providers/LSPCompletionItemProvider";
 
@@ -30,6 +31,18 @@ export async function chega_a<T>(ler: () => T, esperado: T) {
         if (!igual()) desde = Date.now();
     assert.deepStrictEqual(ler(), esperado);
 }
+
+/* Apaga do disco um arquivo ou uma pasta. O VS Code e o antivírus podem estar com ela aberta, e aí o Windows recusa; o
+ * "maxRetries" do rmSync não insiste nesse caso (medido no Node 24). */
+export const apagar = (caminho: string) =>
+    ate(() => {
+        try {
+            fs.rmSync(caminho, { recursive: true, force: true });
+            return true;
+        } catch {
+            return false;
+        }
+    }, `apagar ${caminho}`);
 
 /* Na primeira vez que se abre um LSP, o VS Code ainda vai ler a configuração da linguagem e a gramática, e até lá nenhuma
  * regra de indentação roda. Aqui se espera pelas duas, com o que não é regra de indentação: o comando de comentar, que

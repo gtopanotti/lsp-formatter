@@ -4,11 +4,6 @@ import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
 
-/* Roda os testes num VS Code à parte (dados e extensões próprios em .vscode-test/), em duas janelas, uma depois da
- * outra: sem pasta aberta (unidade/ e suite/) e com uma pasta temporária (com_pasta/), porque abrir a primeira pasta
- * numa janela sem nenhuma reinicia a extensão e derruba o teste.
- * VSCODE_EXECUTABLE: usa um VS Code já instalado (ex.: C:/Program Files/Microsoft VS Code/Code.exe)
- * em vez de baixar um. VSCODE_VERSION: versão a baixar (padrão: a estável mais recente). */
 const porta_livre = () =>
     new Promise<number>((ok, falhou) => {
         const servidor = net.createServer().on("error", falhou);
@@ -18,6 +13,22 @@ const porta_livre = () =>
         });
     });
 
+/* O VS Code pode levar um pouco para soltar a pasta. Se ela ficar, não é um teste que caiu: só avisa. */
+async function apagar(pasta: string) {
+    for (let tentativa = 1; ; tentativa++)
+        try {
+            return fs.rmSync(pasta, { recursive: true, force: true });
+        } catch (erro) {
+            if (tentativa === 20) return console.warn(`Não deu para apagar ${pasta}: ${erro.message}`);
+            await new Promise((r) => setTimeout(r, 250));
+        }
+}
+
+/* Roda os testes num VS Code à parte (dados e extensões próprios em .vscode-test/), em duas janelas, uma depois da
+ * outra: sem pasta aberta (unidade/ e suite/) e com uma pasta temporária (com_pasta/), porque abrir a primeira pasta
+ * numa janela sem nenhuma reinicia a extensão e derruba o teste.
+ * VSCODE_EXECUTABLE: usa um VS Code já instalado (ex.: C:/Program Files/Microsoft VS Code/Code.exe)
+ * em vez de baixar um. VSCODE_VERSION: versão a baixar (padrão: a estável mais recente). */
 async function rodar(testes: string, argumentos: string[]): Promise<boolean> {
     try {
         // * Só este computador chega a ela; é por onde o foco.ts faz a janela agir como se tivesse o foco
@@ -50,7 +61,7 @@ async function main() {
         await rodar("{suite,unidade}", []),
         await rodar("com_pasta", [espaco, "--disable-workspace-trust"]),
     ];
-    fs.rmSync(temporaria, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await apagar(temporaria);
     if (passou.includes(false)) process.exit(1);
 }
 
