@@ -55,7 +55,7 @@ As setas na margem do editor dobram blocos (`{ }` e `Inicio ... Fim`), `Definir`
 
 **Formatar Seleção** (`Ctrl`+`K` `Ctrl`+`F`) formata só os comandos que a seleção toca e não mexe em mais nada, nem quando há erro de sintaxe em outro ponto do arquivo. Se a seleção pega um pedaço de um `Se`, vai o `Se` inteiro; dentro de um bloco, só os comandos selecionados. O resultado fica na indentação dos comandos em volta. **Formatar a Função Atual**, no menu do botão direito e na paleta de comandos, faz o mesmo com a função em que o cursor está.
 
-As opções do VS Code de formatar ao colar (`editor.formatOnPaste`) e só as linhas modificadas (`editor.formatOnSaveMode`) também funcionam. Nelas, só mudam as linhas coladas ou modificadas e as que completam um comando, como o resto de um SQL. Quando não dá, como ao colar um trecho incompleto, o texto fica como está e a barra de status mostra o motivo.
+As opções do VS Code de formatar ao colar (`editor.formatOnPaste`) e só as linhas modificadas (`editor.formatOnSaveMode`) também funcionam. Nelas, só mudam as linhas coladas ou modificadas e as que completam um comando, como o resto de um SQL. Se um comando não cabe inteiro nessas linhas, como um `Se` em que só o começo mudou, são formatados os de dentro que cabem. Quando não dá, como ao colar um trecho incompleto, o texto fica como está. Nos dois casos, a barra de status mostra o motivo.
 
 Para formatar **sem mexer no SQL**, desligue `lsp.formatarSql` nas configurações do VS Code, para tudo ou só para a pasta aberta. O código em volta é formatado e nenhum texto entre aspas muda, nem o SQL montado em variável, nem o alinhamento da `\`. Se o comando mudar de coluna, as outras linhas do SQL ficam onde estavam.
 

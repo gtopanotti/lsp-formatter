@@ -68,13 +68,14 @@ export class LSPFormattingProvider
     /* Se o usuário não pediu, só mexe nas linhas do trecho: colar um "Se (nX = 1)" não pode mudar o comando de baixo */
     private formatar_trecho(document: vscode.TextDocument, trecho: Trecho, tamanho_tab: number, pedido: boolean) {
         try {
-            const { edicoes, texto } = formatar_trecho(document.getText(), trecho, {
+            const { edicoes, texto, recusa } = formatar_trecho(document.getText(), trecho, {
                 formatador: formatador_de(document),
                 eol: eol_de(document),
                 tamanho_tab,
                 formatar_sql: formata_sql_em(document),
                 so_as_linhas: !pedido,
             });
+            if (recusa) avisar_que_nao_formatou(document, "Parte do trecho de ", recusa, false);
             return aplicaveis(document, edicoes, texto);
         } catch (erro) {
             this.diagnosticos.atualizar(document);

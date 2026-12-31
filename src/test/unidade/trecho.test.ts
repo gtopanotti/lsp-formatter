@@ -237,6 +237,36 @@ for (const formatador of ["atual", "novo"] as Formatador[]) {
             );
         });
 
+        test("se o comando não cabe, formata os de dentro e os vizinhos que cabem (F8)", () => {
+            // * O cabeçalho do "Se" fica como está, e o motivo é devolvido
+            const { texto, selecao } = ler_selecao("[[nA=1;\nSe (nX=1)\n{\n    nB=2;\n    @ um @\n    nC=3;]]\n    nD=4;\n}\nnE=5;");
+            const lido = formatar_trecho(texto, selecao, opcoes({ so_as_linhas }));
+            assert.strictEqual(lido.texto, "nA = 1;\nSe (nX=1)\n{\n    nB = 2;\n    @ um @\n    nC = 3;\n    nD=4;\n}\nnE=5;");
+            assert.match(lido.recusa.message, /^o comando vai da linha 1 à 8\./);
+            // * O fim de um bloco e o que vem depois dele
+            assert.strictEqual(
+                formatado("Se (nX=1)\n{\nnA=1;\n[[nB=2;\n}\nnC=3;]]", { so_as_linhas }),
+                "Se (nX=1)\n{\nnA=1;\nnB = 2;\n}\nnC = 3;"
+            );
+        });
+
+        test("fica como está o comando que divide a linha com o que não cabe", () => {
+            assert.strictEqual(
+                formatado("[[Se (nX=1) { nA=1;\nnB=2;\nnC=3; }]]\nSenao\nnD=4;", { so_as_linhas }),
+                "Se (nX=1) { nA=1;\nnB = 2;\nnC=3; }\nSenao\nnD=4;"
+            );
+            recusa("[[Se (nX=1) { nA=1;]]\nnB=2; }", /^o comando vai da linha 1 à 2\./, { so_as_linhas });
+        });
+
+        test("com erro nas linhas pedidas, nada muda", () => {
+            recusa("[[nA=1;\nnB=;]]\nnC=3;", /\(linha 2\)$/, { so_as_linhas });
+            // * Fora delas, só impede o comando em que está
+            assert.strictEqual(
+                formatado("Se (nX=1)\n{\n[[nA=1;]]\nnB=;\n}", { so_as_linhas }),
+                "Se (nX=1)\n{\nnA = 1;\nnB=;\n}"
+            );
+        });
+
         test("completa o comando que não tem outros dentro", () => {
             assert.strictEqual(
                 formatado('nA=1;\nExecSql "update T \\\n[[set A = 1]] \\\nwhere B = 2";', { so_as_linhas }),

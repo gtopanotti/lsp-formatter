@@ -25,13 +25,12 @@ suite("Formatar linhas modificadas (F5)", () => {
         const extensao = await vscode.extensions.getExtension("vscode.git")!.activate();
         await extensao.getAPI(1).openRepository(vscode.Uri.file(pasta));
     });
-    test("só elas, na indentação dos vizinhos", async () => {
+
+    async function modificar(trocas: [linha: number, texto: string][], esperado: string) {
         const ed = await vscode.window.showTextDocument(vscode.Uri.file(arquivo), { preview: false });
         await ed.edit((e) => {
-            e.replace(new vscode.Range(3, 0, 3, 7), "nB=20;");
-            e.replace(new vscode.Range(6, 0, 6, 5), "nD=40;");
+            for (const [linha, texto] of trocas) e.replace(ed.document.lineAt(linha).range, texto);
         });
-        const esperado = "nA=1;\nSe (nX=1)\n{\n  nB = 20;\n  nC=3;\n}\nnD = 40;\n";
         // * A comparação com o commit leva um tempo para ficar pronta
         for (let i = 0; i < 50 && ed.document.getText() !== esperado; i++) {
             await commands.executeCommand("editor.action.formatChanges");
@@ -39,5 +38,25 @@ suite("Formatar linhas modificadas (F5)", () => {
         }
         assert.strictEqual(ed.document.getText(), esperado);
         await commands.executeCommand("workbench.action.files.revert");
-    });
+    }
+
+    test("só elas, na indentação dos vizinhos", () =>
+        modificar(
+            [
+                [3, "nB=20;"],
+                [6, "nD=40;"],
+            ],
+            "nA=1;\nSe (nX=1)\n{\n  nB = 20;\n  nC=3;\n}\nnD = 40;\n"
+        ));
+
+    test("do comando que não cabe nelas, só o que cabe (F8)", () =>
+        modificar(
+            [
+                [0, "nA=10;"],
+                [1, "Se (nX=2)"],
+                [2, "{ @ dois @"],
+                [3, "  nB=20;"],
+            ],
+            "nA = 10;\nSe (nX=2)\n{ @ dois @\n  nB = 20;\n  nC=3;\n}\nnD=4;\n"
+        ));
 });

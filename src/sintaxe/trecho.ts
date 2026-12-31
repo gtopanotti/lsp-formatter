@@ -63,6 +63,42 @@ export function ampliar_selecao(
     }
 }
 
+/* Os comandos e comentários que cabem inteiros nas linhas, em grupos de vizinhos do mesmo nível. Do comando que não
+ * cabe, como um "Se" de que só se pegou o cabeçalho e o começo do bloco, vão os de dentro que cabem. */
+export function comandos_que_cabem(
+    texto: string,
+    arvore: Arvore,
+    linhas: Trecho,
+    tamanho_tab: number
+): TrechoDoFonte[] {
+    const cabe = ({ inicio, fim }: Trecho) => inicio >= linhas.inicio && fim <= linhas.fim;
+    const trechos: TrechoDoFonte[] = [];
+    const procurar = (listas: Lista[]) => {
+        const lista = listas[listas.length - 1];
+        const { itens, nivel } = lista;
+        for (let i = 0; i < itens.length; i++) {
+            let depois = i;
+            while (depois < itens.length && cabe(itens[depois])) depois++;
+            if (depois > i) {
+                const trecho = linhas_so_dos_itens(texto, itens.slice(i, depois));
+                if (trecho)
+                    trechos.push({
+                        ...trecho,
+                        margem: escolher_margem(texto, lista, trecho, tamanho_tab),
+                        erro: achar_erro(texto, arvore, trecho, listas),
+                    });
+                i = depois - 1;
+                continue;
+            }
+            const { inicio, fim, comando } = itens[i];
+            if (comando && inicio < linhas.fim && fim > linhas.inicio)
+                for (const dentro of listas_do_comando(comando, nivel)) procurar([...listas, dentro]);
+        }
+    };
+    procurar([lista_do_programa(arvore)]);
+    return trechos;
+}
+
 /* As linhas da seleção e as que completam os comandos em que ela começa e termina, sem os outros comandos que eles
  * contêm: de um "Se", só vai o cabeçalho ou o "} Senao {" que a seleção toca. */
 export function linhas_da_selecao(texto: string, arvore: Arvore, selecao: Trecho): Trecho {
@@ -134,11 +170,22 @@ function sem_espaco_nas_pontas(texto: string, { inicio, fim }: Trecho): Trecho {
     return { inicio, fim };
 }
 
+function acaba_a_linha(texto: string, offset: number): boolean {
+    return !texto.slice(offset, fim_da_linha(texto, offset)).trim();
+}
+
+/* As linhas em que só há itens destes, sem os das pontas que dividem a linha com outra coisa */
+function linhas_so_dos_itens(texto: string, itens: Item[]): Trecho | undefined {
+    const primeiro = itens.find(({ inicio }) => comeca_a_linha(texto, inicio));
+    const ultimo = [...itens].reverse().find(({ fim }) => acaba_a_linha(texto, fim));
+    if (!primeiro || !ultimo || ultimo.inicio < primeiro.inicio) return undefined;
+    return { inicio: inicio_da_linha(texto, primeiro.inicio), fim: fim_da_linha(texto, ultimo.fim) };
+}
+
 /* As linhas dos itens, mais os que estiverem nelas. Undefined se a linha tem algo que não é da lista. */
 function linhas_inteiras(texto: string, itens: Item[], primeiro: number, ultimo: number): Trecho | undefined {
     while (!comeca_a_linha(texto, itens[primeiro].inicio)) if (--primeiro < 0) return undefined;
-    const acaba_a_linha = (offset: number) => !texto.slice(offset, fim_da_linha(texto, offset)).trim();
-    while (!acaba_a_linha(itens[ultimo].fim)) if (++ultimo === itens.length) return undefined;
+    while (!acaba_a_linha(texto, itens[ultimo].fim)) if (++ultimo === itens.length) return undefined;
     return {
         inicio: inicio_da_linha(texto, itens[primeiro].inicio),
         fim: fim_da_linha(texto, itens[ultimo].fim),

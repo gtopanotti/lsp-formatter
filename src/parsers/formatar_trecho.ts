@@ -1,6 +1,7 @@
 import { analisar } from "../sintaxe/analisar";
+import { aplicar } from "../sintaxe/correcoes";
 import { Trecho } from "../sintaxe/ocorrencias";
-import { TrechoDoFonte, ampliar_selecao, linhas_da_selecao } from "../sintaxe/trecho";
+import { TrechoDoFonte, ampliar_selecao, comandos_que_cabem, linhas_da_selecao } from "../sintaxe/trecho";
 import { Formatado, Formatador, formatar } from "./formatar";
 import { Edicao, gerar_edicoes } from "./gerar_edicoes";
 
@@ -18,7 +19,8 @@ export interface OpcoesDoTrecho {
     tamanho_tab: number;
     /* A configuração "lsp.formatarSql" */
     formatar_sql?: boolean;
-    /* Recusa se tiver de mudar mais do que as linhas da seleção e as que completam os comandos delas */
+    /* Só muda as linhas da seleção e as que completam os comandos delas. Se o trecho inteiro mudaria outras,
+     * formata os comandos que cabem inteiros, e recusa se não há nenhum. */
     so_as_linhas?: boolean;
 }
 
@@ -26,6 +28,8 @@ export interface TrechoFormatado {
     edicoes: Edicao[];
     /* O documento inteiro depois das edições */
     texto: string;
+    /* Por que uma parte da seleção ficou como estava, se ficou */
+    recusa?: Error;
 }
 
 /* Formata os comandos que a seleção toca, e nada fora das linhas deles. O trecho passa sozinho pelo formatador, com a
@@ -39,27 +43,58 @@ export function formatar_trecho(original: string, selecao: Trecho, opcoes: Opcoe
         : ampliar_selecao(original, arvore, selecao, opcoes.tamanho_tab);
     if (!trecho) return { edicoes: [], texto: original };
 
-    const { inicio, fim, erro } = trecho;
-    const linha = (offset: number) => original.slice(0, offset).split("\n").length;
-    if (erro) throw new CodigoRecusado(`${erro.mensagem} (linha ${linha(erro.inicio)})`, erro.inicio);
+    if (!opcoes.so_as_linhas) return formatado(original, formatar_linhas(original, trecho, opcoes));
+
+    const linhas = linhas_da_selecao(original, arvore, selecao);
+    let recusa: Error;
+    try {
+        const edicoes = formatar_linhas(original, trecho, opcoes);
+        if (!edicoes.some((e) => muda_fora(original, e, linhas))) return formatado(original, edicoes);
+        const [de, ate] = [trecho.inicio, trecho.fim].map((offset) => linha_de(original, offset));
+        recusa = new CodigoRecusado(
+            `o comando vai da linha ${de} à ${ate}. Para formatar, selecione ele todo`,
+            trecho.inicio
+        );
+    } catch (erro) {
+        // * Com o erro nas próprias linhas, não se sabe o que é comando inteiro
+        if (trecho.erro && trecho.erro.inicio <= linhas.fim && trecho.erro.fim >= linhas.inicio) throw erro;
+        recusa = erro;
+    }
+
+    const edicoes: Edicao[] = [];
+    let formatou = false;
+    for (const parte of comandos_que_cabem(original, arvore, linhas, opcoes.tamanho_tab)) {
+        try {
+            edicoes.push(...formatar_linhas(original, parte, opcoes));
+            formatou = true;
+        } catch {
+            // * O motivo que se mostra é o do trecho inteiro
+        }
+    }
+    if (!formatou) throw recusa;
+    return { ...formatado(original, edicoes), recusa };
+}
+
+function formatado(original: string, edicoes: Edicao[]): TrechoFormatado {
+    return { edicoes, texto: aplicar(original, edicoes) };
+}
+
+/* As edições do trecho, com a posição no documento */
+function formatar_linhas(original: string, trecho: TrechoDoFonte, opcoes: OpcoesDoTrecho): Edicao[] {
+    const { inicio, fim, margem, erro } = trecho;
+    if (erro) throw new CodigoRecusado(`${erro.mensagem} (linha ${linha_de(original, erro.inicio)})`, erro.inicio);
 
     const parte = original.slice(inicio, fim);
-    const { texto, casados } = formatar_parte(parte, linha(inicio), trecho.margem, opcoes);
-    const edicoes = gerar_edicoes(parte, texto, casados).map((e) => ({
+    const { texto, casados } = formatar_parte(parte, linha_de(original, inicio), margem, opcoes);
+    return gerar_edicoes(parte, texto, casados).map((e) => ({
         inicio: e.inicio + inicio,
         fim: e.fim + inicio,
         texto: e.texto,
     }));
+}
 
-    if (opcoes.so_as_linhas) {
-        const linhas = linhas_da_selecao(original, arvore, selecao);
-        if (edicoes.some((e) => muda_fora(original, e, linhas)))
-            throw new CodigoRecusado(
-                `o comando vai da linha ${linha(inicio)} à ${linha(fim)}. Para formatar, selecione ele todo`,
-                inicio
-            );
-    }
-    return { edicoes, texto: original.slice(0, inicio) + texto + original.slice(fim) };
+function linha_de(texto: string, offset: number): number {
+    return texto.slice(0, offset).split("\n").length;
 }
 
 function formatar_parte(
