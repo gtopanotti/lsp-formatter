@@ -12,6 +12,7 @@ vsc-extension-quickstart.md
 CLAUDE.md
 SUGESTOES.md
 scripts/**
+images/*.gif
 corpus.local.json
 .corpus/**
 .env
