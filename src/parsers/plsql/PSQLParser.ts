@@ -744,7 +744,8 @@ export class PSQLParser {
                         comment: <PSQLAstComment>this.token.next(),
                         left: left,
                     },
-                    0
+                    my_prec,
+                    is_between
                 )
             );
         }
@@ -808,7 +809,7 @@ export class PSQLParser {
                 return {
                     type: "unary",
                     operator: this.token.next().value,
-                    right: this.parse_expression(),
+                    right: this.parse_condicao(),
                 };
             }
 
@@ -824,6 +825,16 @@ export class PSQLParser {
 
             this.unexpected(tok);
         });
+    }
+
+    /* O que o NOT e o EXISTS negam ou testam: o AND ou OR que vier depois não é deles */
+    private parse_condicao() {
+        return this.maybe_call(() =>
+            this.maybe_binary(
+                this.maybe_var_dot(() => this.parse_atom()),
+                this.PRECEDENCE["AND"]
+            )
+        );
     }
 
     private parse_expression() {

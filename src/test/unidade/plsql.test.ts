@@ -73,6 +73,31 @@ suite("Formatador de SQL: SELECT", () => {
         );
     });
 
+    test("o NOT e o EXISTS não levam o AND ou OR que vem depois", () => {
+        const depois = (condicao: string, ...linhas: string[]) =>
+            formata("select A from T where " + condicao, ...["SELECT", "\tA", "FROM", "\tT", "WHERE"], ...linhas);
+        depois("B is not null and C=1 or D=2", "\tB IS NOT null", "\tAND C = 1", "\tOR D = 2");
+        depois("not B=1 and not (C=1 or D=2) and E=3", "\tNOT B = 1", "\tAND NOT (C = 1 OR D = 2)", "\tAND E = 3");
+        depois("not B between 1 and 2 and C=3", "\tNOT B BETWEEN 1 AND 2", "\tAND C = 3");
+        depois("(B is not null or C=1) and D=2", "\t(B IS NOT null", "\t\tOR C = 1)", "\tAND D = 2");
+        depois("B is not null /* b */ and C=1", "\tB IS NOT null /* b */ ", "\tAND C = 1");
+        const consulta = ["(", "\t\tSELECT", "\t\t\t1", "\t\tFROM", "\t\t\tU", "\t)"];
+        depois(
+            "exists (select 1 from U) and not exists (select 1 from U) and C=1",
+            ...["\tEXISTS " + consulta[0], ...consulta.slice(1)],
+            ...["\tAND NOT EXISTS " + consulta[0], ...consulta.slice(1)],
+            "\tAND C = 1"
+        );
+    });
+
+    test("HAVING, indentado como o WHERE", () => {
+        formata(
+            "select A from T group by A having count(*)>1 and max(B) is not null and sum(C)>0",
+            ...["SELECT", "\tA", "FROM", "\tT", "GROUP BY", "\tA", "HAVING"],
+            ...["\tcount(*) > 1", "\tAND max(B) IS NOT null", "\tAND sum(C) > 0"]
+        );
+    });
+
     test("subconsulta no IN, no EXISTS e no FROM", () => {
         formata(
             "select A from (select B from U) X where B in (select C from V) and not exists (select 1 from W)",
@@ -230,13 +255,5 @@ suite("Formatador de SQL: defeitos conhecidos na saída", () => {
 
     test("defeito conhecido: nome entre aspas vira texto", () => {
         assert.strictEqual(formatar('select A as "Nome" from T'), "SELECT\n\tA AS 'Nome'\nFROM\n\tT");
-    });
-
-    test("defeito conhecido: depois de um NOT, até o do IS NOT NULL, os AND ficam na mesma linha", () => {
-        assert.ok(formatar("select A from T where B is not null and C = 1 and D = 2").endsWith("\n\tB IS NOT null AND C = 1 AND D = 2"));
-    });
-
-    test("defeito conhecido: a condição do HAVING fica sem indentação", () => {
-        assert.ok(formatar("select A from T group by A having count(*) > 1").endsWith("\nHAVING\ncount(*) > 1"));
     });
 });

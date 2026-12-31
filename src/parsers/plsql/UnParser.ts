@@ -117,7 +117,8 @@ function unp_select(ast: PSQLAstSelect) {
     if (ast?.having) {
         retorno += "\n" + get_tab() + "HAVING\n";
         tab_incr();
-        retorno += unparse(ast.having);
+        // * Como no WHERE, um AND ou OR por linha
+        retorno += get_tab() + unparse(ast.having, { type: "where", value: [ast.having] });
         tab_decr();
     }
 
