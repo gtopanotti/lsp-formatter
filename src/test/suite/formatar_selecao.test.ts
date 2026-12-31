@@ -19,6 +19,10 @@ const no_cursor = ({ document, selection }: vscode.TextEditor) => {
     return `${line} ${document.lineAt(line).text.slice(character)}`;
 };
 
+/* Sem valor, volta ao padrão */
+const usar_formatador = (valor?: "atual") =>
+    workspace.getConfiguration("lsp").update("formatador", valor, vscode.ConfigurationTarget.Global);
+
 suite("Formatar a seleção e a função (F5)", () => {
     const originais = { showErrorMessage: window.showErrorMessage, setStatusBarMessage: window.setStatusBarMessage };
     let caixas: string[] = [];
@@ -35,7 +39,10 @@ suite("Formatar a seleção e a função (F5)", () => {
             },
         });
     });
-    teardown(() => Object.assign(window, originais));
+    teardown(async () => {
+        Object.assign(window, originais);
+        await usar_formatador();
+    });
 
     suite("Formatar Seleção", () => {
         const formatar = () => commands.executeCommand("editor.action.formatSelection");
@@ -88,11 +95,17 @@ suite("Formatar a seleção e a função (F5)", () => {
         test("código certo que o formatador atual não lê: caixa de mensagem, com a posição no documento", async () => {
             const ed = await abrir("nA=1;\nnB=nX*-1;\nnC=3;");
             ed.selection = new vscode.Selection(1, 0, 1, 9);
+            await usar_formatador("atual");
             await formatar();
             assert.strictEqual(ed.document.getText(), "nA=1;\nnB=nX*-1;\nnC=3;");
             assert.strictEqual(caixas.length, 1);
             assert.match(caixas[0], /^Trecho de .* não foi formatado\. O formatador não conseguiu.*\(2:\d+\)$/);
             assert.deepStrictEqual(barra, []);
+
+            // * O novo, que é o padrão, lê
+            await usar_formatador();
+            await formatar();
+            assert.strictEqual(ed.document.getText(), "nA=1;\nnB = nX * -1;\nnC=3;");
         });
     });
 
@@ -175,6 +188,7 @@ suite("Formatar a seleção e a função (F5)", () => {
         });
 
         test("código certo que o formatador atual não lê: só a barra de status", async () => {
+            await usar_formatador("atual");
             const ed = await abrir("nA=1;\n");
             await colar(ed, 1, 0, "nB=nX*-1;");
             await ate(() => barra.length, "o aviso depois de colar");

@@ -88,10 +88,10 @@
                         "novo"
                     ],
                     "enumDescriptions": [
-                        "O formatador de sempre.",
-                        "Em teste. Formata também código que o atual recusa (número negativo colado no operador, comentário no meio do comando, \"ExecSql\" com variável) e confere o resultado token a token antes de alterar o arquivo."
+                        "O formatador antigo, para o caso de o novo não servir em algum arquivo. Recusa alguns códigos que estão certos.",
+                        "O padrão. Formata também código que o antigo recusa (número negativo colado no operador, comentário no meio do comando, \"ExecSql\" com variável) e confere o resultado token a token antes de alterar o arquivo."
                     ],
-                    "default": "atual",
+                    "default": "novo",
                     "scope": "resource",
                     "description": "Formatador usado em \"Formatar Documento\", \"Formatar Seleção\" e \"Formatar a Função Atual\"."
                 },

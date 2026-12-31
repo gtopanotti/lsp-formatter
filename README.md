@@ -59,7 +59,7 @@ As opções do VS Code de formatar ao colar (`editor.formatOnPaste`) e só as li
 
 Para formatar **sem mexer no SQL**, desligue `lsp.formatarSql` nas configurações do VS Code, para tudo ou só para a pasta aberta. O código em volta é formatado e nenhum texto entre aspas muda, nem o SQL montado em variável, nem o alinhamento da `\`. Se o comando mudar de coluna, as outras linhas do SQL ficam onde estavam.
 
-Há um **formatador novo em teste**: para usar, ponha `"lsp.formatador": "novo"` nas configurações do VS Code (o padrão continua `"atual"`). O resultado é quase sempre o mesmo, mas ele formata também código que o atual recusa, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada.
+O **formatador é novo**. O resultado é quase sempre o mesmo do antigo, mas ele formata também código que o antigo recusava, como `Se (nX>-1)`, comentário no meio de um comando e `ExecSql aSql;`. Antes de alterar o arquivo, confere token a token se o código é o mesmo; se não for, não altera nada. Para voltar ao antigo, ponha `"lsp.formatador": "atual"` nas configurações do VS Code.
 
 Os erros de sintaxe ficam sublinhados enquanto se digita e aparecem também no painel **Problemas**. Se houver algum ao formatar, nada é alterado e a barra de status mostra o motivo.
 

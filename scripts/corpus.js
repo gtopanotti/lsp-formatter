@@ -33,6 +33,9 @@ const SINTAXE = path.join(RAIZ, "out", "sintaxe");
 const DIR_RETRATOS = path.join(RAIZ, ".corpus");
 const TAB_SIZE = 4;
 
+/* O formatador que se mede é o que o usuário recebe: o padrão de "lsp.formatador" */
+const FORMATADOR_PADRAO = require(path.join(RAIZ, "package.json")).contributes.configuration.properties["lsp.formatador"].default;
+
 const formatadores = require(path.join(OUT, "formatar"));
 const { gerar_edicoes, mover_offset } = require(path.join(OUT, "gerar_edicoes"));
 const { analisar } = require(path.join(SINTAXE, "analisar"));
@@ -105,7 +108,7 @@ function cronometrar(texto, formatador, formatar_sql = true) {
     return { saida, casados, ms: Number(process.hrtime.bigint() - inicio) / 1e6 };
 }
 
-function formatar(texto, formatador = "atual", formatar_sql = true) {
+function formatar(texto, formatador = FORMATADOR_PADRAO, formatar_sql = true) {
     const { saida, casados } = cronometrar(texto, formatador, formatar_sql);
     const edicoes = gerar_edicoes(texto, saida, casados);
     conferir_edicoes(texto, saida, edicoes);
@@ -267,6 +270,7 @@ function resumo(res) {
         erros[r.erro] = (erros[r.erro] || 0) + 1;
 
     const pct = (n) => ((100 * n) / res.length).toFixed(1) + "%";
+    console.log(`Formatador: ${FORMATADOR_PADRAO}`);
     console.log(`Arquivos: ${res.length}`);
     console.log(`Formata:  ${ok.length} (${pct(ok.length)})`);
     console.log(`Erro:     ${res.length - ok.length} (${pct(res.length - ok.length)})`);

@@ -151,8 +151,11 @@ suite("Avisos das regras da linguagem (D2)", () => {
 });
 
 suite("Formatar com erro (D1)", () => {
-    /* O parser do formatador lê ">-" como um operador só. Quando ele aceitar (A2), trocar o exemplo. */
+    /* Só o formatador "atual" recusa: ele lê ">-" como um operador só. Quando ele sair (A2), trocar o exemplo. */
     const SO_O_FORMATADOR_RECUSA = "Se (nX>-1) nY=1;";
+    /* Sem valor, volta ao padrão */
+    const usar_formatador = (valor?: "atual") =>
+        vscode.workspace.getConfiguration("lsp").update("formatador", valor, vscode.ConfigurationTarget.Global);
 
     const { window } = vscode;
     const originais = { showErrorMessage: window.showErrorMessage, setStatusBarMessage: window.setStatusBarMessage };
@@ -170,7 +173,10 @@ suite("Formatar com erro (D1)", () => {
             },
         });
     });
-    teardown(() => Object.assign(window, originais));
+    teardown(async () => {
+        Object.assign(window, originais);
+        await usar_formatador();
+    });
 
     async function formatar(doc: vscode.TextDocument) {
         const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>(
@@ -199,6 +205,7 @@ suite("Formatar com erro (D1)", () => {
     });
 
     test("sem nada sublinhado, a caixa de mensagem continua e diz de que arquivo é", async () => {
+        await usar_formatador("atual");
         const doc = await abrirTexto(SO_O_FORMATADOR_RECUSA);
         assert.strictEqual(await formatar(doc), 0);
         assert.deepStrictEqual(avisos(doc), []);
@@ -229,6 +236,7 @@ suite("Formatar com erro (D1)", () => {
         const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-formatter-"));
         const config = vscode.workspace.getConfiguration("editor", { languageId: "lsp" });
         await config.update("formatOnSave", true, vscode.ConfigurationTarget.Global, true);
+        await usar_formatador("atual");
         try {
             const textos = { certo: "nX=1;", erro: "nX=(1;", recusado: SO_O_FORMATADOR_RECUSA };
             const arquivo = (nome: string) => path.join(pasta, nome + ".lsp");

@@ -85,7 +85,7 @@ export class LSPFormattingProvider
 }
 
 function formatador_de(document: vscode.TextDocument): Formatador {
-    return vscode.workspace.getConfiguration("lsp", document).get<Formatador>("formatador", "atual");
+    return vscode.workspace.getConfiguration("lsp", document).get<Formatador>("formatador", "novo");
 }
 
 function formata_sql_em(document: vscode.TextDocument): boolean {

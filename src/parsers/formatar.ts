@@ -6,8 +6,8 @@ import { LSPParser } from "./lsp/LSPParser";
 import { unparse_global } from "./lsp/UnParser";
 import { PSQLParser } from "./plsql/PSQLParser";
 
-/* Os dois formatadores, com a mesma entrada e a mesma saída: o "atual" (LSPParser, UnParser e Validador)
- * e o "novo" (árvore de src/sintaxe), escolhidos na configuração "lsp.formatador". Lançam um erro
+/* Os dois formatadores, com a mesma entrada e a mesma saída: o "novo" (árvore de src/sintaxe), que é o padrão, e o
+ * "atual" (LSPParser, UnParser e Validador), que é o antigo, escolhidos na configuração "lsp.formatador". Lançam um erro
  * com "(linha:coluna)" no fim quando não dá para formatar, e aí nada pode ser aplicado. */
 export type Formatador = "atual" | "novo";
 

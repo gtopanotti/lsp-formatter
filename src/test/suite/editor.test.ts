@@ -193,13 +193,13 @@ suite("Formatador novo (A2)", () => {
 
     const fonte = "Se (nX>-1)\nnY=2 + @ dois @\n3;";
 
-    test("o padrão é o atual, que recusa e não altera nada", async () => {
-        assert.strictEqual(vscode.workspace.getConfiguration("lsp").get("formatador"), "atual");
+    test("com a configuração, volta o atual, que recusa e não altera nada", async () => {
+        await usar_formatador("atual");
         assert.strictEqual(await formatado(fonte), fonte);
     });
 
-    test("com a configuração, formata o que o atual recusa", async () => {
-        await usar_formatador("novo");
+    test("é o padrão, e formata o que o atual recusa", async () => {
+        assert.strictEqual(vscode.workspace.getConfiguration("lsp").get("formatador"), "novo");
         assert.strictEqual(await formatado(fonte), "Se(nX > -1)\n\tnY = 2 + @ dois @\n\t\t3;");
         const com_erro = "Se (nX>-1 {\nnY=2;";
         assert.strictEqual(await formatado(com_erro), com_erro);
