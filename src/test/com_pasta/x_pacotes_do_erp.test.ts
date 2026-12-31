@@ -163,12 +163,12 @@ suite("Fontes dos pacotes exportados do ERP (R1)", () => {
         assert.strictEqual(avisos.length, 2);
     });
 
-    test("Ctrl+T, F12 e o aviso do renomear olham os fontes do pacote", async () => {
+    test("Ctrl+T, F12 e o renomear olham os fontes do pacote", async () => {
         const tela = "Formulários SGI/interface/I_Teste";
         gravar(`${tela}/rule.txt`, cp1252("@ não @ Funcao SomarDoPacote(); { }\r\n"));
         gravar(`${tela}/tables/USU_TTeste/rule.txt`, cp1252("@ é @ SomarDoPacote();\r\n"));
         gravar("ImpExp/SAEX90002/ExpProcBegin.txt", cp1252("Funcao Preparar(); { }\r\n"));
-        gravar("ImpExp/SAEX90002/ExpProcEnd.txt", cp1252("Preparar();\r\n"));
+        gravar("ImpExp/SAEX90002/ExpProcEnd.txt", cp1252("@ ação @ Preparar();\r\n"));
 
         const procurar = () =>
             commands.executeCommand<vscode.SymbolInformation[]>("vscode.executeWorkspaceSymbolProvider", "SomarDoPacote");
@@ -183,8 +183,13 @@ suite("Fontes dos pacotes exportados do ERP (R1)", () => {
 
         const corpo = await workspace.openTextDocument(uri("ImpExp/SAEX90002/ExpProcBegin.txt"));
         const RENOMEAR = "vscode.executeDocumentRenameProvider";
-        await commands.executeCommand(RENOMEAR, corpo.uri, new vscode.Position(0, 8), "Iniciar");
-        await ate(() => avisos.length);
-        assert.match(avisos.join(), /também é usada em: ExpProcEnd\.txt/);
+        const onde = new vscode.Position(0, 8);
+        const edicao = await commands.executeCommand<vscode.WorkspaceEdit>(RENOMEAR, corpo.uri, onde, "Iniciar");
+        // * Como na caixa do F2: o VS Code salva em seguida (files.refactoring.autoSave), inclusive o que não estava aberto
+        assert.ok(await workspace.applyEdit(edicao, { isRefactoring: true }));
+        const no_arquivo = (nome: string) => fs.readFileSync(no_disco(`ImpExp/SAEX90002/${nome}`)).toString("latin1");
+        await ate(() => no_arquivo("ExpProcEnd.txt").includes("Iniciar"));
+        assert.strictEqual(no_arquivo("ExpProcEnd.txt"), "@ ação @ Iniciar();\r\n");
+        assert.strictEqual(no_arquivo("ExpProcBegin.txt"), "Funcao Iniciar(); { }\r\n");
     });
 });

@@ -9,6 +9,8 @@ import { RESERVADAS, ler_tokens } from "./tokens";
 /* Por que não dá para renomear, para mostrar a quem pediu */
 export interface Recusa {
     recusa: string;
+    /* A função só não pode mudar porque o corpo está em outro arquivo: quem o achar pode renomear os dois */
+    sem_corpo?: Trecho & { nome: string };
 }
 
 export interface Alvo {
@@ -51,10 +53,16 @@ export function achar_alvo(texto: string, offset: number): Alvo | Recusa {
 }
 
 /* O fonte com o nome novo. Só sai se a leitura do resultado disser que cada nome continua sendo o mesmo que
- * era: nenhum outro passou a se misturar com o renomeado, nem ele com outro. */
-export function renomear(texto: string, offset: number, digitado: string): Renomeacao | Recusa {
+ * era: nenhum outro passou a se misturar com o renomeado, nem ele com outro. "corpo_vai_junto": o da função está em
+ * outro arquivo, que quem chama também renomeia. */
+export function renomear(
+    texto: string,
+    offset: number,
+    digitado: string,
+    corpo_vai_junto = false
+): Renomeacao | Recusa {
     const fonte = ler(texto);
-    const alvo = escolher_alvo(fonte, offset);
+    const alvo = escolher_alvo(fonte, offset, corpo_vai_junto);
     if ("recusa" in alvo) return alvo;
 
     const novo = digitado.trim();
@@ -110,7 +118,7 @@ function mesmos_nomes(antes: Fonte, depois: Fonte): boolean {
     });
 }
 
-function escolher_alvo(fonte: Fonte, offset: number): Alvo | Recusa {
+function escolher_alvo(fonte: Fonte, offset: number, corpo_vai_junto = false): Alvo | Recusa {
     const { texto, arvore, ocorrencias, especiais, todas } = fonte;
     const origem = todas.find((o) => o.inicio <= offset && offset <= o.fim);
     if (!origem) return { recusa: explicar_o_que_ha(texto, arvore, offset) };
@@ -136,7 +144,13 @@ function escolher_alvo(fonte: Fonte, offset: number): Alvo | Recusa {
 
     const escolhidas = com_a_declaracao_da_funcao(fonte, ocorrencias.indexOf(origem));
     const recusa = conferir_alvo(texto, escolhidas, origem);
-    if (recusa) return { recusa };
+    // * A que não é nativa, ou é mas tem "Definir Funcao", como no F12
+    const { inicio, fim } = origem;
+    const sem_corpo =
+        recusa && especie === "funcao" && (!achar_nativa(origem.valor) || escolhidas.some((o) => o.papel !== "uso"))
+            ? { inicio, fim, nome }
+            : undefined;
+    if (recusa && !(sem_corpo && corpo_vai_junto)) return { recusa, sem_corpo };
 
     const duvida = escolhidas.find((o) => especiais.get(o.inicio) === "incerto");
     if (duvida)
@@ -145,7 +159,7 @@ function escolher_alvo(fonte: Fonte, offset: number): Alvo | Recusa {
                 `Não dá para saber se o ":${nome}" do texto da linha ${linha(texto, duvida)} é a variável: ` +
                 "o texto vai para outro arquivo, para outra função ou para mais de um SQL",
         };
-    return { origem: { inicio: origem.inicio, fim: origem.fim }, nome, especie, ocorrencias: escolhidas };
+    return { origem: { inicio, fim }, nome, especie, ocorrencias: escolhidas };
 }
 
 /* As ocorrências do mesmo nome. O parâmetro aparece também no "Definir Funcao", que é outro escopo: nas regras

@@ -12,13 +12,13 @@ As funções implementadas no fonte (`Funcao Nome(...); { ... }` ou `Inicio ... 
 
 `Ctrl`+clique (ou `F12`) no nome de uma função leva até a implementação dela, mesmo que esteja **em outro arquivo**. A procura segue esta ordem e para no primeiro lugar em que achar: o próprio arquivo, os outros da mesma pasta e as pastas acima, uma a uma, até a que está aberta no VS Code. Se houver mais de uma implementação na mesma pasta, aparecem todas para escolher. Função que só existe na pasta de outra tela não é aberta: nesse caso, ou se ela não estiver em lugar nenhum, o destino é o `Definir Funcao` do arquivo. Em variável e cursor, leva até o `Definir`; em `VaPara`, até o rótulo. Funciona também no `:variavel` dentro do SQL.
 
-`Shift`+`F12` lista todos os lugares do arquivo em que a função, a variável, o cursor ou o rótulo aparece, inclusive como `:variavel` no SQL.
+`Shift`+`F12` lista todos os lugares do arquivo em que a função, a variável, o cursor ou o rótulo aparece, inclusive como `:variavel` no SQL. Para uma função, entram também os outros arquivos em que o `F12` levaria à mesma implementação.
 
 Com o cursor no nome, esses mesmos lugares ficam destacados no editor, sem diferenciar maiúsculas e sem misturar com a variável de mesmo nome de outra função.
 
-`F2` **renomeia** a variável, o cursor, a lista, a tabela, o parâmetro, a função ou o rótulo em todos esses lugares, inclusive no `:variavel` do SQL. Comentários e outros textos ficam como estão. Só vale para o próprio arquivo: se outro da mesma pasta usa a função, ou se o valor da variável vem de fora, um aviso diz isso.
+`F2` **renomeia** a variável, o cursor, a lista, a tabela, o parâmetro, a função ou o rótulo em todos esses lugares, inclusive no `:variavel` do SQL. Comentários e outros textos ficam como estão. A função muda também nos outros arquivos que a usam, mesmo a partir de um que só a chama, e uma mensagem diz em quais; o VS Code os salva em seguida, a não ser que você desligue `files.refactoring.autoSave`. Se um deles não puder mudar, nenhum muda. O resto só vale para o próprio arquivo: se o valor da variável vem de fora, um aviso diz isso.
 
-O renomear é recusado, com o motivo, quando poderia estragar a regra: nome que já existe e se misturaria com o renomeado, variável sem `Definir` ou do ERP, função com o corpo em outro arquivo, arquivo com erro de sintaxe. No `SQL_DefinirComando`, o `:nome` ligado por `SQL_DefinirInteiro(h, "nome", nValor)` e parecidos não é a variável e não muda.
+O renomear é recusado, com o motivo, quando poderia estragar a regra: nome que já existe e se misturaria com o renomeado, variável sem `Definir` ou do ERP, função com o corpo em dois arquivos da mesma pasta, arquivo com erro de sintaxe. No `SQL_DefinirComando`, o `:nome` ligado por `SQL_DefinirInteiro(h, "nome", nValor)` e parecidos não é a variável e não muda.
 
 `Ctrl`+`T` **procura uma função em todos os arquivos** `.lsp` e `.lspt` e nos fontes de pacote das pastas abertas no VS Code, sem precisar abrir nenhum. Bastam algumas letras do nome, na ordem (`grped` acha `GravarPedido`), e uma segunda palavra filtra pela pasta ou pelo arquivo (`gravar vendas`), que aparecem ao lado do nome. Só entra onde a função está implementada, não o `Definir Funcao`. O que está aberto conta com o que ainda não foi salvo, e o que estiver em `files.exclude` ou `search.exclude` fica de fora.
 
@@ -26,7 +26,7 @@ Com o mouse sobre o nome de uma **função nativa**, aparecem a assinatura, os p
 
 Ao digitar `(` ou `,` numa chamada, a **ajuda de parâmetros** mostra em qual deles o cursor está e quais são de saída. `Ctrl`+`Shift`+`Espaço` abre de novo.
 
-O **autocomplete** sugere as nativas, as funções do arquivo e as variáveis e os cursores que valem naquele ponto. Dentro do SQL, o `:` abre a lista das variáveis.
+O **autocomplete** sugere as nativas, as funções do arquivo e as dos outros arquivos da pasta e das pastas acima (com o nome do arquivo ao lado), e as variáveis e os cursores que valem naquele ponto. Dentro do SQL, o `:` abre a lista das variáveis.
 
 Depois do **ponto**, a lista é a do objeto:
 

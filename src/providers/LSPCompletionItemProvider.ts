@@ -1,12 +1,13 @@
 import * as vscode from "vscode";
 import { e_lsp } from "../arquivos";
-import { escrever_assinatura } from "../sintaxe/funcoes";
+import { FuncoesDasPastas } from "../funcoes_das_pastas";
+import { FuncaoConhecida, escrever_assinatura } from "../sintaxe/funcoes";
 import { nivel_a_mais } from "../sintaxe/margem";
 import { Nativa } from "../sintaxe/nativas";
 import { Indentacao, Snippet, expandir_snippet, montar_snippet } from "../sintaxe/snippets";
 import { Sugestao, listar_palavras, listar_sugestoes } from "../sintaxe/sugestoes";
 import { TIPOS_DE_VARIAVEL } from "../sintaxe/tokens";
-import { observacoes } from "./documentacao";
+import { bloco_de_codigo, observacoes } from "./documentacao";
 
 const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
     funcao: vscode.CompletionItemKind.Function,
@@ -27,6 +28,8 @@ const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
  * "DefinirCategoriaPedidoWms"), nativas e o resto. O tipo de variável vem depois das nativas: onde há sugestão ele
  * quase nunca cabe, e "alf" é o começo de "AlfaParaInt". */
 const ORDEM: Partial<Record<Sugestao["tipo"], string>> = { funcao: "2", reservada: "3", palavra: "5" };
+/* A de outro arquivo, logo depois das deste */
+const ORDEM_DAS_DE_FORA = "2z";
 const ORDEM_DAS_NATIVAS = "4";
 const ORDEM_DOS_TIPOS = "4z";
 /* Por último: quem digita "func" e aperta Enter quer a palavra "Funcao" */
@@ -42,6 +45,17 @@ function item_de_membro({ tipo, nome, detalhe }: Sugestao, ordem: number, tem_pa
     );
     item.sortText = String(ordem).padStart(5, "0");
     if (tipo === "metodo" && detalhe === "()" && !tem_parenteses) item.insertText = nome + "()";
+    return item;
+}
+
+function item_de_fora(funcao: FuncaoConhecida, assinatura: string) {
+    const item = new vscode.CompletionItem(
+        { label: funcao.nome, description: funcao.arquivo },
+        vscode.CompletionItemKind.Function
+    );
+    item.detail = assinatura;
+    item.sortText = ORDEM_DAS_DE_FORA;
+    if (funcao.contrato) item.documentation = bloco_de_codigo(funcao.contrato);
     return item;
 }
 
@@ -76,7 +90,7 @@ function ler_indentacao(document: vscode.TextDocument, position: vscode.Position
     return { margem, nivel: margem ? nivel_a_mais(margem, tamanho_tab) : do_editor, tamanho_tab };
 }
 
-/* Autocomplete das nativas e dos nomes do arquivo. No SQL, só depois do ":", com as variáveis; depois do "."
+/* Autocomplete das nativas, dos nomes do arquivo e das funções das pastas próximas. No SQL, só depois do ":", com as variáveis; depois do "."
  * de um cursor, de uma lista, de uma tabela ou de um serviço, os membros dele. Os snippets vêm daqui, e não do
  * "contributes.snippets", que os mostraria também em comentário, em texto e depois do ".". */
 export class LSPCompletionItemProvider implements vscode.CompletionItemProvider {
@@ -84,20 +98,31 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
     /* As palavras dos outros documentos, enquanto eles não mudam */
     private readonly palavras = new WeakMap<vscode.TextDocument, { versao: number; lista: Set<string> }>();
 
-    provideCompletionItems(
+    constructor(private readonly funcoes: FuncoesDasPastas) {}
+
+    async provideCompletionItems(
         document: vscode.TextDocument,
-        position: vscode.Position
-    ): vscode.CompletionList | undefined {
+        position: vscode.Position,
+        token?: vscode.CancellationToken
+    ): Promise<vscode.CompletionList | undefined> {
+        // * Antes de esperar pelas pastas: enquanto isso, o documento pode mudar
+        const texto = document.getText();
+        const offset = document.offsetAt(position);
+        const tem_parenteses = /^\s*\(/.test(document.lineAt(position).text.slice(position.character).replace(/^\w+/, ""));
+        const indentacao = ler_indentacao(document, position);
         const { palavras_do_texto, de_fora } = this.outras_palavras(document);
-        const sugestoes = listar_sugestoes(document.getText(), document.offsetAt(position), de_fora);
+
+        const funcoes = await this.funcoes.listar(document);
+        if (token?.isCancellationRequested) return undefined;
+        const sugestoes = listar_sugestoes(texto, offset, de_fora, funcoes);
         if (!sugestoes) return undefined;
 
-        const tem_parenteses = /^\s*\(/.test(document.lineAt(position).text.slice(position.character).replace(/^\w+/, ""));
         const itens = sugestoes.itens
             .filter((s) => palavras_do_texto || s.tipo !== "palavra")
             .map((s, i) => {
                 if (s.tipo === "metodo" || s.tipo === "propriedade" || s.tipo === "campo")
                     return item_de_membro(s, i, tem_parenteses);
+                if (s.de_fora) return item_de_fora(s.de_fora, s.detalhe);
                 const e_funcao = s.tipo === "funcao";
                 const item = new vscode.CompletionItem(
                     e_funcao ? s.nome : { label: s.nome, description: s.detalhe },
@@ -107,11 +132,10 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
                 item.sortText = e_tipo(s) ? ORDEM_DOS_TIPOS : ORDEM[s.tipo] ?? "1";
                 return item;
             });
-        const indentacao = ler_indentacao(document, position);
         const snippets = sugestoes.snippets.map((s) => item_de_snippet(s, indentacao));
         return new vscode.CompletionList(
             [...itens, ...sugestoes.nativas.map((n) => this.item_da_nativa(n)), ...snippets],
-            sugestoes.incompletas
+            sugestoes.incompletas || !funcoes
         );
     }
 

@@ -79,9 +79,10 @@ export async function digitar(texto: string) {
 /* O último pedido de sugestões que o VS Code fez à extensão em cada documento */
 const pedidos = new WeakMap<vscode.TextDocument, { versao: number; completa: boolean }>();
 const { provideCompletionItems } = LSPCompletionItemProvider.prototype;
-LSPCompletionItemProvider.prototype.provideCompletionItems = function (documento, posicao) {
-    const lista = provideCompletionItems.call(this, documento, posicao);
-    pedidos.set(documento, { versao: documento.version, completa: lista?.isIncomplete === false });
+LSPCompletionItemProvider.prototype.provideCompletionItems = async function (documento, posicao, token) {
+    const versao = documento.version;
+    const lista = await provideCompletionItems.call(this, documento, posicao, token);
+    pedidos.set(documento, { versao, completa: lista?.isIncomplete === false });
     return lista;
 };
 

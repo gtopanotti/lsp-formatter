@@ -38,6 +38,13 @@ suite("Renomear (E4)", () => {
         assert.strictEqual(doc.getText(), FONTE);
     });
 
+    test("função em documento ainda não salvo", async () => {
+        const novo = await vscode.workspace.openTextDocument({ language: "lsp", content: "Funcao Um(); { }\nUm();" });
+        const edicao = await renomear(novo.uri, new vscode.Position(1, 1), "Dois");
+        assert.ok(await vscode.workspace.applyEdit(edicao));
+        assert.strictEqual(novo.getText(), "Funcao Dois(); { }\nDois();");
+    });
+
     test("muda o código e o :bind do SQL, e só o nome", async () => {
         assert.ok(await vscode.workspace.applyEdit(await renomear(doc.uri, no_ncod, "nCodigo")));
         assert.strictEqual(
@@ -46,39 +53,37 @@ suite("Renomear (E4)", () => {
         );
     });
 
-    test("avisa quando outro arquivo da pasta usa a função, com o que ainda não foi salvo", async () => {
+    test("fora das pastas abertas, a função muda nos arquivos da pasta dela, com o que ainda não foi salvo", async () => {
         const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-renomear-"));
         const { window } = vscode;
-        const original = window.showWarningMessage;
+        const original = window.showInformationMessage;
         const avisos: string[] = [];
         try {
             const gravar = (nome: string, texto: string) => {
                 fs.writeFileSync(path.join(pasta, nome), texto);
                 return vscode.Uri.file(path.join(pasta, nome));
             };
-            const corpo = await vscode.workspace.openTextDocument(gravar("corpo.lsp", "Funcao Gravar(); { nX = 1; }"));
-            gravar("salvo.lsp", "Gravar();");
-            gravar("outro.lsp", "@ Gravar(); @");
-            gravar("nota.txt", "Gravar();");
+            const corpo = await vscode.workspace.openTextDocument(gravar("corpo.lsp", "Funcao Lancar(); { nX = 1; }"));
+            gravar("salvo.lsp", "Lancar();");
+            gravar("outro.lsp", "@ Lancar(); @");
+            gravar("nota.txt", "Lancar();");
             const aberto = await vscode.workspace.openTextDocument(gravar("aberto.lsp", ""));
             const edicao = new vscode.WorkspaceEdit();
-            edicao.insert(aberto.uri, new vscode.Position(0, 0), "Gravar();");
+            edicao.insert(aberto.uri, new vscode.Position(0, 0), "Lancar();");
             await vscode.workspace.applyEdit(edicao);
 
-            window.showWarningMessage = ((mensagem: string) => {
+            window.showInformationMessage = ((mensagem: string) => {
                 avisos.push(mensagem);
                 return Promise.resolve(undefined);
-            }) as typeof window.showWarningMessage;
-            await renomear(corpo.uri, new vscode.Position(0, 9), "GRAVAR");
-            await renomear(corpo.uri, new vscode.Position(0, 9), "Salvar");
-            for (let i = 0; i < 100 && !avisos.length; i++) await new Promise((r) => setTimeout(r, 20));
-            assert.deepStrictEqual(avisos, [
-                '"Gravar" só mudou neste arquivo. Nesta pasta, a função também é usada em: aberto.lsp, salvo.lsp.',
-            ]);
+            }) as typeof window.showInformationMessage;
+            const edicao_final = await renomear(corpo.uri, new vscode.Position(0, 9), "Salvar");
+            const mudam = edicao_final.entries().map(([uri, trocas]) => `${path.basename(uri.fsPath)}:${trocas.length}`);
+            assert.deepStrictEqual(mudam, ["corpo.lsp:1", "aberto.lsp:1", "salvo.lsp:1"]);
+            assert.deepStrictEqual(avisos, ['"Lancar" muda também em: aberto.lsp, salvo.lsp.']);
             await vscode.window.showTextDocument(aberto);
             await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
         } finally {
-            window.showWarningMessage = original;
+            window.showInformationMessage = original;
             await apagar(pasta);
         }
     });

@@ -1,8 +1,9 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { TextosLidos, chave, ler_pasta } from "./arquivos";
+import { TextosLidos, chave, ler_pasta, ler_texto, ler_varios, listar_com_subpastas, listar_pasta } from "./arquivos";
 import { analisar } from "./sintaxe/analisar";
 import { Destino, achar_implementacoes } from "./sintaxe/definicao";
+import { ArquivoDaPasta, ArquivoLigado, ligar_a_funcao } from "./sintaxe/funcao_nas_pastas";
 import { FuncaoConhecida, achar_funcao } from "./sintaxe/funcoes";
 import { quais_estao_implementadas } from "./sintaxe/funcoes_implementadas";
 import { listar_ocorrencias } from "./sintaxe/ocorrencias";
@@ -13,6 +14,17 @@ export interface ArquivoComCorpo {
     texto: string;
     /* Mais de um, se o arquivo a implementa mais de uma vez */
     destinos: Destino[];
+}
+
+export interface ArquivoLido extends ArquivoDaPasta {
+    uri: vscode.Uri;
+}
+
+/* Os arquivos que podem chegar a um corpo: os da pasta dele e das que estão dentro dela */
+export interface ArquivosDoCorpo {
+    corpo: ArquivoLido;
+    raiz: string;
+    arquivos: ArquivoLido[];
 }
 
 /* A busca que passa disto é de pasta lenta (de rede), e o que ela leu serve para as próximas. No disco, centenas de
@@ -50,6 +62,73 @@ export class BuscaDoCorpo implements vscode.Disposable {
         };
         await this.ler_pastas(documento, tirar, () => existem.size === procuradas.size, token);
         return existem;
+    }
+
+    /* Os arquivos que usam a mesma função que o documento, sem ele. "corpos" são os arquivos em que está o corpo que vale
+     * para ele: se for ele mesmo, só ele. Cancelada, nenhum. */
+    async listar_ligados(
+        documento: vscode.TextDocument,
+        nome: string,
+        corpos: vscode.Uri[],
+        token: vscode.CancellationToken
+    ): Promise<ArquivoLigado<ArquivoLido>[]> {
+        if (!corpos.length) return [];
+        // * Os corpos estão todos na mesma pasta
+        const { arquivos, raiz } = await this.ler_arquivos_do_corpo(corpos[0], token);
+        if (token.isCancellationRequested) return [];
+        const dele = new Set(corpos.map(chave));
+        return ligar_a_funcao(arquivos, raiz, nome).filter(
+            (ligado) =>
+                chave(ligado.arquivo.uri) !== chave(documento.uri) && ligado.corpos.some(({ uri }) => dele.has(chave(uri)))
+        );
+    }
+
+    /* Só a pasta do corpo, se ela não está aberta no VS Code: é até onde o "achar" vai. Cancelada, faltam arquivos. */
+    async ler_arquivos_do_corpo(corpo: vscode.Uri, token: vscode.CancellationToken): Promise<ArquivosDoCorpo> {
+        const pasta = vscode.Uri.joinPath(corpo, "..");
+        const aberta = vscode.workspace.getWorkspaceFolder(corpo);
+        const uris = aberta ? await listar_com_subpastas(pasta, token) : await listar_pasta(pasta);
+        // * O documento marcado à mão como LSP pode ter um nome que a lista não reconhece
+        const na_mesma = (uri: vscode.Uri) => vscode.workspace.getWorkspaceFolder(uri)?.uri.path === aberta?.uri.path;
+        const outros = uris
+            .filter((uri) => chave(uri) !== chave(corpo) && na_mesma(uri))
+            .sort((a, b) => (a.path < b.path ? -1 : 1));
+        const lidos = new Map<vscode.Uri, string>();
+        await ler_varios([corpo, ...outros], token, async (uri) => {
+            const texto = await ler_texto(uri);
+            if (texto !== undefined) lidos.set(uri, texto);
+        });
+        const arquivo = (uri: vscode.Uri): ArquivoLido => ({
+            uri,
+            nome: path.relative(pasta.fsPath, uri.fsPath),
+            pasta: chave(vscode.Uri.joinPath(uri, "..")),
+            texto: lidos.get(uri) ?? "",
+        });
+        const do_corpo = arquivo(corpo);
+        return {
+            corpo: do_corpo,
+            raiz: chave(pasta),
+            arquivos: [do_corpo, ...outros.filter((uri) => lidos.has(uri)).map(arquivo)],
+        };
+    }
+
+    /* As funções que o "achar" encontraria para o documento, com o que o autocomplete mostra delas */
+    async listar_funcoes(
+        documento: vscode.TextDocument,
+        ler: (uri: vscode.Uri, texto: string) => FuncaoConhecida[],
+        token: vscode.CancellationToken
+    ): Promise<FuncaoConhecida[]> {
+        const daqui = path.dirname(documento.uri.fsPath);
+        const tirar = (uri: vscode.Uri, texto: string) =>
+            ler(uri, texto).map((funcao) => ({ ...funcao, arquivo: path.relative(daqui, uri.fsPath) }));
+        const achadas = await this.ler_pastas(documento, tirar, () => false, token);
+        const por_nome = new Map<string, FuncaoConhecida>();
+        for (const funcao of achadas.flat()) {
+            const valor = funcao.nome.toLowerCase();
+            // * As pastas vêm da mais próxima para a mais distante
+            if (!por_nome.has(valor)) por_nome.set(valor, funcao);
+        }
+        return [...por_nome.values()];
     }
 
     /* O que "tirar" devolve de cada arquivo, da pasta do documento para as de cima, até bastar. Cancelada, nada. */

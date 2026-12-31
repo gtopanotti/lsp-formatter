@@ -60,6 +60,17 @@ export async function listar_pastas_abertas(token: vscode.CancellationToken): Pr
     return (await Promise.all((vscode.workspace.workspaceFolders ?? []).map(listar))).flat();
 }
 
+/* Os arquivos LSP da pasta e das que estão dentro dela. Vão também os que o usuário excluiu da busca: o F12 chega a eles.
+ * Cancelado ou com a pasta sem responder, devolve uma lista incompleta. */
+export async function listar_com_subpastas(pasta: vscode.Uri, token: vscode.CancellationToken): Promise<vscode.Uri[]> {
+    try {
+        const achados = await vscode.workspace.findFiles(new vscode.RelativePattern(pasta, PADRAO), null, undefined, token);
+        return achados.filter(e_arquivo_lsp);
+    } catch {
+        return [];
+    }
+}
+
 /* "*.lsp" vira "*.[lL][sS][pP]" */
 function sem_maiusculas(nome: string): string {
     return nome.replace(/[a-z]/g, (letra) => `[${letra}${letra.toUpperCase()}]`);

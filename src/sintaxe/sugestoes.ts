@@ -1,9 +1,9 @@
 import { analisar } from "./analisar";
 import { Arvore, No, e_no, percorrer } from "./arvore";
 import { achar_chamada } from "./chamada";
-import { achar_funcao, escrever_assinatura, ler_parametro } from "./funcoes";
+import { FuncaoConhecida, achar_funcao, escrever_assinatura, ler_parametro } from "./funcoes";
 import { MembroDoObjeto, Objeto, ler_objeto, listar_membros } from "./membros";
-import { Nativa, listar_nativas } from "./nativas";
+import { Nativa, achar_nativa, listar_nativas } from "./nativas";
 import { COMECO_DE_VARIAVEL_NO_SQL, Ocorrencia, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
 import { localizar } from "./posicao";
 import { TipoSimbolo, dimensoes_legiveis, tipo_do_simbolo } from "./simbolos";
@@ -16,6 +16,8 @@ export interface Sugestao {
     nome: string;
     /* Tipo da variável, assinatura da função ou o que se sabe do membro */
     detalhe: string;
+    /* A função de outro arquivo */
+    de_fora?: FuncaoConhecida;
 }
 
 export interface Sugestoes {
@@ -41,11 +43,13 @@ type Contexto =
 type ComandosQueCabem = "nenhum" | "um" | "varios";
 
 /* As sugestões para o cursor, ou undefined se ali não cabe nenhuma: o VS Code mostra então as palavras do
- * texto, como sem a extensão. "palavras_de_fora" são as dos outros documentos abertos. */
+ * texto, como sem a extensão. "palavras_de_fora" são as dos outros documentos abertos, e "funcoes_de_fora", as que
+ * estão implementadas nas pastas próximas. */
 export function listar_sugestoes(
     texto: string,
     offset: number,
-    palavras_de_fora: Iterable<string> = []
+    palavras_de_fora: Iterable<string> = [],
+    funcoes_de_fora: FuncaoConhecida[] = []
 ): Sugestoes | undefined {
     const tokens = ler_tokens(texto);
     const contexto = ler_contexto(texto, tokens, offset);
@@ -84,6 +88,10 @@ export function listar_sugestoes(
     const itens = sem_repetir([
         ...variaveis.visiveis,
         ...listar_funcoes(texto, ocorrencias),
+        // * Com o mesmo nome, a nativa vale mais, como no F12
+        ...funcoes_de_fora
+            .filter(({ nome }) => !achar_nativa(nome))
+            .map((f) => ({ ...sugestao("funcao", f.nome, escrever_assinatura(f).texto), de_fora: f })),
         ...reservadas.filter((r) => r.length > 2).map((r) => sugestao("reservada", reservada_legivel(r))),
     ]);
     const usadas = new Set(itens.map((s) => s.nome.toLowerCase()));

@@ -1,5 +1,7 @@
 import { analisar } from "./analisar";
 import { e_no, percorrer } from "./arvore";
+import { FuncaoConhecida, achar_funcao } from "./funcoes";
+import { listar_ocorrencias } from "./ocorrencias";
 import { contador_de_linhas } from "./posicao";
 import { Token } from "./tokens";
 
@@ -21,6 +23,14 @@ export function listar_funcoes_implementadas(texto: string): FuncaoImplementada[
     });
     const onde = contador_de_linhas(texto);
     return nomes.map((nome) => ({ nome: nome.texto, ...onde(nome.inicio) }));
+}
+
+/* As mesmas, com a assinatura e o comentário de cada uma */
+export function descrever_funcoes_implementadas(texto: string): FuncaoConhecida[] {
+    if (!/funcao/i.test(texto)) return [];
+    const ocorrencias = listar_ocorrencias(analisar(texto)).filter((o) => o.especie === "funcao");
+    const nomes = new Set(ocorrencias.filter((o) => o.papel === "implementacao").map((o) => o.valor));
+    return [...nomes].flatMap((nome) => achar_funcao(texto, ocorrencias, nome) ?? []);
 }
 
 /* Das funções procuradas (em minúsculas), as que estão implementadas no fonte */

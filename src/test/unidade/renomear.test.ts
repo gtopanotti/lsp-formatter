@@ -245,12 +245,13 @@ suite("Renomear: outros arquivos da pasta", () => {
         return avisar_outros_arquivos(texto, alvo, vizinhos);
     };
 
-    test("função: avisa se outro a usa sem ter o corpo", () => {
-        const fonte = "Funcao G|ravar(); { }";
-        assert.strictEqual(avisar(fonte, "@ Gravar(); @", "Funcao Gravar(); { }\nGravar();", "Gravar = 1;"), undefined);
-        assert.match(avisar(fonte, "nX = 1;", "GRAVAR();", "Definir Funcao Gravar();")!, /usada em: 2\.lsp, 3\.lsp\.$/);
-        const muitos = Array(5).fill("Gravar();");
-        assert.match(avisar(fonte, ...muitos)!, /1\.lsp, 2\.lsp, 3\.lsp e mais 2\.$/);
+    test("função: quem avisa é a renomeação nas pastas", () => {
+        assert.strictEqual(avisar("Funcao G|ravar(); { }", "Gravar();"), undefined);
+    });
+
+    test("mais de três arquivos: os outros só são contados", () => {
+        const usam = Array(5).fill("aY = aTip;");
+        assert.match(avisar("Definir Alfa aT|ip;\naTip = \"1\";", ...usam)!, /1\.lsp, 2\.lsp, 3\.lsp e mais 2\.$/);
     });
 
     test("variável: avisa se o valor vem de fora ou é lido fora", () => {

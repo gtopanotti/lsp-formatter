@@ -2,8 +2,7 @@ import * as vscode from "vscode";
 import { ArquivoComCorpo, BuscaDoCorpo } from "../busca_do_corpo";
 import { analisar } from "../sintaxe/analisar";
 import { achar_definicao } from "../sintaxe/definicao";
-import { Trecho } from "../sintaxe/ocorrencias";
-import { contador_de_linhas } from "../sintaxe/posicao";
+import { conversor_de_faixas } from "./faixas";
 
 /* Ctrl+clique, F12 e Alt+F12 em função, variável, cursor ou rótulo do próprio arquivo e em função implementada em
  * outro. O VS Code consulta também ao passar o mouse com o Ctrl apertado. */
@@ -34,13 +33,4 @@ export class LSPDefinitionProvider implements vscode.DefinitionProvider {
             }));
         });
     }
-}
-
-/* Pelo texto, porque o arquivo de destino pode não estar aberto */
-function conversor_de_faixas(texto: string): (trecho: Trecho) => vscode.Range {
-    const onde = contador_de_linhas(texto);
-    return ({ inicio, fim }) => {
-        const [de, ate] = [onde(inicio), onde(fim)];
-        return new vscode.Range(de.linha, de.coluna, ate.linha, ate.coluna);
-    };
 }
