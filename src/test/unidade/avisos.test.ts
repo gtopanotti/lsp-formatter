@@ -142,6 +142,23 @@ suite("Avisos das regras da linguagem", () => {
         );
     });
 
+    test("cursorSemFechar: o de mesmo nome, com o Definir de outra função, é outro cursor", () => {
+        const funcao = (nome: string, fim = "") =>
+            `Funcao ${nome}(); { Definir Cursor Cur_X; Cur_X.SQL "SELECT 1 FROM T"; Cur_X.AbrirCursor(); ${fim}}\n`;
+        const fechada = funcao("Um", "Cur_X.FecharCursor(); ");
+        const [aviso, ...outros] = da_regra("cursorSemFechar", fechada + funcao("Dois"));
+        assert.strictEqual(outros.length, 0);
+        assert.ok(aviso.inicio > fechada.length);
+        assert.match(aviso.mensagem, /tem o mesmo nome, mas é outro cursor$/);
+        aceita(
+            "cursorSemFechar",
+            fechada + funcao("Dois", "Cur_X.FecharCursor(); "),
+            // * Sem Definir próprio, vale o da função de cima: é o mesmo cursor
+            funcao("Um") + "Funcao Dois(); { Cur_X.FecharCursor(); }",
+            "Definir Cursor Cur_X;\nFuncao Um(); { Cur_X.AbrirCursor(); }\nFuncao Dois(); { Cur_X.FecharCursor(); }"
+        );
+    });
+
     test("variavelSemValor", () => {
         acusa("variavelSemValor", "nTotal = nQtdPed + nQtdPed;", "nQtdPed");
         acusa("variavelSemValor", 'Definir Cursor C;\nC.SQL "SELECT A FROM T WHERE A = :nQtdPed";', "nQtdPed");
@@ -186,7 +203,9 @@ suite("Avisos das regras da linguagem", () => {
             "colunasDoCursor",
             sql("SELECT A, B FROM T", "SELECT MAX(A, B), T.C * 2 FROM T"),
             sql("SELECT A, B FROM T", "SELECT * FROM T", "SELECT T.* FROM T", "SELECT TOP 1 * FROM T"),
-            'Definir Cursor C;\nC.SQL "SELECT A, B FROM T";\nC.SQL "SELECT " + aCampos + " FROM T";'
+            'Definir Cursor C;\nC.SQL "SELECT A, B FROM T";\nC.SQL "SELECT " + aCampos + " FROM T";',
+            // * Cada função com o seu cursor
+            'Funcao A(); { Definir Cursor C; C.SQL "SELECT A FROM T"; }\nFuncao B(); { Definir Cursor C; C.SQL "SELECT A, B FROM T"; }'
         );
     });
 

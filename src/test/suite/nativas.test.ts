@@ -28,7 +28,8 @@ async function sugestoes(fonte: string) {
         doc.uri,
         pos,
         undefined,
-        5
+        // * Quantos vêm com os detalhes: as nativas ficam depois dos comandos da linguagem
+        20
     );
     return lista.items.map((item) => ({
         nome: typeof item.label === "string" ? item.label : item.label.label,
@@ -149,6 +150,17 @@ suite("Autocomplete (I1)", () => {
             await digitar_com_a_lista(palavra);
             await aceitar_sugestao();
             assert.strictEqual(doc.getText(), palavra);
+        }
+    });
+
+    test("digitando: o começo de um comando completa o comando, e não a nativa que começa igual", async () => {
+        await palavras_do_vscode("off");
+        // * "alf" continua na nativa: onde há sugestão, o tipo quase nunca cabe
+        for (const [comeco, completo] of [["defi", "Definir"], ["execs", "ExecSql"], ["alf", "AlfaParaData"]]) {
+            const { doc } = await abrir("|");
+            await digitar_com_a_lista(comeco);
+            await aceitar_sugestao();
+            assert.strictEqual(doc.getText(), completo);
         }
     });
 

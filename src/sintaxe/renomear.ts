@@ -2,7 +2,7 @@ import { analisar } from "./analisar";
 import { Arvore, No, e_no, percorrer } from "./arvore";
 import { BindEspecial, classificar_binds } from "./binds_do_sql";
 import { achar_nativa } from "./nativas";
-import { Ocorrencia, Trecho, listar_ocorrencias, onde_foi_declarada } from "./ocorrencias";
+import { Ocorrencia, Trecho, agrupar, listar_ocorrencias } from "./ocorrencias";
 import { localizar } from "./posicao";
 import { RESERVADAS, ler_tokens } from "./tokens";
 
@@ -94,22 +94,6 @@ function ler(texto: string): Fonte {
     const especiais = classificar_binds(texto, arvore, todas);
     const ocorrencias = todas.filter((o) => (especiais.get(o.inicio) ?? "incerto") === "incerto");
     return { texto, arvore, ocorrencias, grupos: agrupar(ocorrencias), especiais, todas };
-}
-
-function agrupar(ocorrencias: Ocorrencia[]): number[] {
-    const por_nome = new Map<string, { declaradas: Ocorrencia[]; primeiras: Map<No | undefined, number> }>();
-    const chave = (o: Ocorrencia) => o.especie + " " + o.valor;
-    for (const o of ocorrencias) {
-        let nome = por_nome.get(chave(o));
-        if (!nome) por_nome.set(chave(o), (nome = { declaradas: [], primeiras: new Map() }));
-        if (o.papel !== "uso") nome.declaradas.push(o);
-    }
-    return ocorrencias.map((o, i) => {
-        const { declaradas, primeiras } = por_nome.get(chave(o))!;
-        const dono = onde_foi_declarada(o, declaradas);
-        if (!primeiras.has(dono)) primeiras.set(dono, i);
-        return primeiras.get(dono)!;
-    });
 }
 
 /* Se os dois fontes têm os mesmos nomes nos mesmos lugares, a menos da grafia */

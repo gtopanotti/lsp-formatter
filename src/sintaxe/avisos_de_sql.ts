@@ -1,6 +1,6 @@
 import { E_PALAVRA, achar_apelido, ler_select } from "./colunas_do_select";
 import { nome_da_funcao } from "./nos_do_fonte";
-import { Trecho } from "./ocorrencias";
+import { Ocorrencia, Trecho, agrupar } from "./ocorrencias";
 import { FIM_DO_FROM, ParteDoSql, partes_da_expressao } from "./partes_do_sql";
 import { Aviso, Fonte, Regra } from "./regras";
 
@@ -13,31 +13,46 @@ export function avisar_sql(fonte: Fonte, ligada: (regra: Regra) => boolean): Avi
     ];
 }
 
-/* Basta um fechamento em qualquer lugar do arquivo, porque ele pode estar em outra função ou em outro
- * caminho. Cursor sem "Definir" aqui é de outro arquivo, e quem fecha pode ser ele. */
+/* O grupo de cada nome, pelo offset em que ele começa: cursores de mesmo nome, cada um com o "Definir" da sua
+ * função, são outros cursores */
+function ler_grupos(ocorrencias: Ocorrencia[]): Map<number, number> {
+    const grupos = agrupar(ocorrencias);
+    return new Map(ocorrencias.map(({ inicio }, i) => [inicio, grupos[i]]));
+}
+
+/* Basta um fechamento do mesmo cursor em qualquer lugar do arquivo, porque ele pode estar em outra função ou em
+ * outro caminho. Cursor sem "Definir" aqui é de outro arquivo, e quem fecha pode ser ele. */
 function cursores_sem_fechar({ ocorrencias, nos }: Fonte): Aviso[] {
-    const definidos = new Set(ocorrencias.filter((o) => o.papel === "declaracao").map((o) => o.valor));
-    const abertos = new Map<string, Trecho & { fechar: string }>();
-    const fechados = new Set<string>();
+    const grupos = ler_grupos(ocorrencias);
+    const definidos = new Set(ocorrencias.filter((o) => o.papel === "declaracao").map((o) => grupos.get(o.inicio)));
+    const abertos = new Map<number, Trecho & { valor: string; fechar: string }>();
+    const fechados = new Set<number>();
+    const nomes_fechados = new Set<string>();
     for (const chamada of nos.chamadas) {
         const { funcao, argumentos, inicio, fim } = chamada;
         const objeto = funcao.tipo === "membro" ? funcao.objeto : argumentos[0];
         if (objeto?.tipo !== "nome") continue;
         const { valor, texto: nome } = objeto.token;
+        const cursor = grupos.get(objeto.token.inicio);
+        if (cursor === undefined) continue;
         const comando = funcao.tipo === "membro" ? funcao.nome?.valor : nome_da_funcao(chamada);
         if (comando === "abrircursor" || comando === "sql_abrircursor") {
             const fechar = comando === "abrircursor" ? `${nome}.FecharCursor();` : `SQL_FecharCursor(${nome});`;
-            if (!abertos.has(valor)) abertos.set(valor, { inicio, fim, fechar });
-        } else if (comando === "fecharcursor" || comando === "sql_fecharcursor" || comando === "sql_destruir")
-            fechados.add(valor);
+            if (!abertos.has(cursor)) abertos.set(cursor, { inicio, fim, valor, fechar });
+        } else if (comando === "fecharcursor" || comando === "sql_fecharcursor" || comando === "sql_destruir") {
+            fechados.add(cursor);
+            nomes_fechados.add(valor);
+        }
     }
 
     const avisos: Aviso[] = [];
-    for (const [valor, { inicio, fim, fechar }] of abertos)
-        if (definidos.has(valor) && !fechados.has(valor))
+    for (const [cursor, { inicio, fim, valor, fechar }] of abertos)
+        if (definidos.has(cursor) && !fechados.has(cursor))
             avisos.push({
                 codigo: "cursorSemFechar",
-                mensagem: `Cursor aberto e nunca fechado neste arquivo: falta "${fechar}" depois de usar os dados`,
+                mensagem:
+                    `Cursor aberto e nunca fechado neste arquivo: falta "${fechar}" depois de usar os dados` +
+                    (nomes_fechados.has(valor) ? ". O que é fechado em outra função tem o mesmo nome, mas é outro cursor" : ""),
                 inicio,
                 fim,
             });
@@ -45,20 +60,21 @@ function cursores_sem_fechar({ ocorrencias, nos }: Fonte): Aviso[] {
 }
 
 /* Um aviso por cursor, no primeiro SELECT com outra quantidade de colunas */
-function colunas_diferentes({ texto, nos }: Fonte): Aviso[] {
-    const primeiros = new Map<string, { colunas: number; linha: number }>();
-    const avisados = new Set<string>();
+function colunas_diferentes({ texto, ocorrencias, nos }: Fonte): Aviso[] {
+    const grupos = ler_grupos(ocorrencias);
+    const primeiros = new Map<number, { colunas: number; linha: number }>();
+    const avisados = new Set<number>();
     const avisos: Aviso[] = [];
     for (const { alvo, sql, inicio } of nos.cursores) {
         if (alvo.objeto.tipo !== "nome") continue;
-        const { valor } = alvo.objeto.token;
+        const cursor = grupos.get(alvo.objeto.token.inicio);
         const { completa, colunas: lidas } = ler_select(texto, sql);
         const colunas = lidas.length;
-        if (!completa || !colunas || avisados.has(valor)) continue;
-        const primeiro = primeiros.get(valor);
-        if (!primeiro) primeiros.set(valor, { colunas, linha: texto.slice(0, inicio).split("\n").length });
+        if (cursor === undefined || !completa || !colunas || avisados.has(cursor)) continue;
+        const primeiro = primeiros.get(cursor);
+        if (!primeiro) primeiros.set(cursor, { colunas, linha: texto.slice(0, inicio).split("\n").length });
         else if (primeiro.colunas !== colunas) {
-            avisados.add(valor);
+            avisados.add(cursor);
             avisos.push({
                 codigo: "colunasDoCursor",
                 mensagem:

@@ -109,7 +109,7 @@ suite("Autocomplete", () => {
             assert.deepStrictEqual(snippets(fonte), TODOS, fonte);
         for (const fonte of ["Funcao Um(); { x| }", "Funcao Um();\nInicio\n  Se (nX = 1) {\n    |\n"])
             assert.deepStrictEqual(snippets(fonte), SEM_FUNCAO, fonte);
-        for (const fonte of ["Se (nX = 1) x|", "Se ((nX = 1) E (nY = 2))\n  |", "Se (nX = 1) nX = 2; Senao x|", "Enquanto (nX < 5) |"])
+        for (const fonte of ["Se (nX = 1) x|", "Se ((nX = 1) E (nY = 2))\n  |", "Se (nX = 1) nX = 2; Senao x|", "Enquanto (nX < 5) |", "Se (nX = 1)\n  x|\nSenao\n  nX = 3;"])
             assert.deepStrictEqual(snippets(fonte), ["Mensagem"], fonte);
         for (const fonte of [
             "nX = x|",
@@ -122,6 +122,9 @@ suite("Autocomplete", () => {
             "|nX = 1;",
             "Mensage|m",
             "Mensagem|(Erro, aMsg);",
+            // * Entre o corpo do "Se" e o "Senao"
+            "Se (nX = 1)\n  nX = 2;\nx|\nSenao\n  nX = 3;",
+            "Se (nX = 1) { nX = 2; }\n|\n@ nota @\nSenao nX = 3;",
         ])
             assert.deepStrictEqual(snippets(fonte), [], fonte);
     });

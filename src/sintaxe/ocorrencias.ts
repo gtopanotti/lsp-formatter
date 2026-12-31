@@ -139,3 +139,20 @@ export function onde_foi_declarada(
     const acima = de_outras.filter((d) => d.inicio < o.inicio);
     return (acima[acima.length - 1] ?? de_outras[0])?.escopo;
 }
+
+/* Para cada ocorrência, a posição da primeira do mesmo nome: a mesma função, variável ou rótulo */
+export function agrupar(ocorrencias: Ocorrencia[]): number[] {
+    const por_nome = new Map<string, { declaradas: Ocorrencia[]; primeiras: Map<No | undefined, number> }>();
+    const chave = (o: Ocorrencia) => o.especie + " " + o.valor;
+    for (const o of ocorrencias) {
+        let nome = por_nome.get(chave(o));
+        if (!nome) por_nome.set(chave(o), (nome = { declaradas: [], primeiras: new Map() }));
+        if (o.papel !== "uso") nome.declaradas.push(o);
+    }
+    return ocorrencias.map((o, i) => {
+        const { declaradas, primeiras } = por_nome.get(chave(o))!;
+        const dono = onde_foi_declarada(o, declaradas);
+        if (!primeiras.has(dono)) primeiras.set(dono, i);
+        return primeiras.get(dono)!;
+    });
+}

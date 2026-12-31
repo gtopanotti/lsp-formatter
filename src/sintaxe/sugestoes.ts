@@ -152,7 +152,7 @@ function ler_contexto(texto: string, tokens: Token[], offset: number): Contexto 
     if (mesma_linha && e_nome_novo(tokens, i)) return { tipo: "nada" };
     if (mesma_linha && anterior.valor === "vapara") return { tipo: "rotulo" };
     if (achar_chamada(tokens, offset)?.declaracao) return { tipo: "nada" };
-    return { tipo: "codigo", cabem: acaba_a_linha(texto, tokens, offset) ? comandos_que_cabem(tokens, i) : "nenhum" };
+    return { tipo: "codigo", cabem: acaba_a_linha(texto, tokens, offset) ? comandos_que_cabem(tokens, i, offset) : "nenhum" };
 }
 
 /* Depois do cursor não há mais nada na linha, a não ser um comentário ou o fim do bloco. Com o resto de um comando ali,
@@ -163,8 +163,15 @@ function acaba_a_linha(texto: string, tokens: Token[], offset: number): boolean 
     return seguinte.inicio >= offset && (seguinte.valor === "}" || seguinte.valor === "fim");
 }
 
-/* Pelo que vem antes: "i" é o último token antes da palavra */
-function comandos_que_cabem(tokens: Token[], i: number): ComandosQueCabem {
+/* Pelo que vem antes: "i" é o último token antes da palavra. Entre o corpo do "Se" e o "Senao" não cabe nenhum:
+ * o "Senao" ficaria sem o "Se" dele. */
+function comandos_que_cabem(tokens: Token[], i: number, offset: number): ComandosQueCabem {
+    const cabem = comandos_depois_de(tokens, i);
+    const seguinte = tokens.find((t) => t.inicio >= offset);
+    return cabem === "varios" && seguinte?.valor === "senao" ? "nenhum" : cabem;
+}
+
+function comandos_depois_de(tokens: Token[], i: number): ComandosQueCabem {
     const anterior: Token | undefined = tokens[i];
     if (!anterior || ["{", "}", "inicio", "fim", ":"].includes(anterior.valor)) return "varios";
     if (anterior.valor === "senao") return "um";

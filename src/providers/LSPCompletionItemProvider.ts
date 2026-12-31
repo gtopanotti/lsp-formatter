@@ -5,6 +5,7 @@ import { nivel_a_mais } from "../sintaxe/margem";
 import { Nativa } from "../sintaxe/nativas";
 import { Indentacao, Snippet, expandir_snippet, montar_snippet } from "../sintaxe/snippets";
 import { Sugestao, listar_palavras, listar_sugestoes } from "../sintaxe/sugestoes";
+import { TIPOS_DE_VARIAVEL } from "../sintaxe/tokens";
 import { observacoes } from "./documentacao";
 
 const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
@@ -22,11 +23,16 @@ const TIPOS: Record<Sugestao["tipo"], vscode.CompletionItemKind> = {
     palavra: vscode.CompletionItemKind.Text,
 };
 
-/* Para o que casa igualmente bem com o que foi digitado: variáveis, funções, nativas e o resto */
-const ORDEM: Partial<Record<Sugestao["tipo"], string>> = { funcao: "2", reservada: "4", palavra: "5" };
-const ORDEM_DAS_NATIVAS = "3";
+/* Para o que casa igualmente bem com o que foi digitado: variáveis, funções, comandos ("Definir" antes de
+ * "DefinirCategoriaPedidoWms"), nativas e o resto. O tipo de variável vem depois das nativas: onde há sugestão ele
+ * quase nunca cabe, e "alf" é o começo de "AlfaParaInt". */
+const ORDEM: Partial<Record<Sugestao["tipo"], string>> = { funcao: "2", reservada: "3", palavra: "5" };
+const ORDEM_DAS_NATIVAS = "4";
+const ORDEM_DOS_TIPOS = "4z";
 /* Por último: quem digita "func" e aperta Enter quer a palavra "Funcao" */
 const ORDEM_DOS_SNIPPETS = "6";
+
+const e_tipo = ({ tipo, nome }: Sugestao) => tipo === "reservada" && TIPOS_DE_VARIAVEL.has(nome.toLowerCase());
 
 /* Os membros já vêm na ordem em que devem aparecer. O método sem parâmetros entra com o "()". */
 function item_de_membro({ tipo, nome, detalhe }: Sugestao, ordem: number, tem_parenteses: boolean) {
@@ -98,7 +104,7 @@ export class LSPCompletionItemProvider implements vscode.CompletionItemProvider 
                     TIPOS[s.tipo]
                 );
                 if (e_funcao) item.detail = s.detalhe;
-                item.sortText = ORDEM[s.tipo] ?? "1";
+                item.sortText = e_tipo(s) ? ORDEM_DOS_TIPOS : ORDEM[s.tipo] ?? "1";
                 return item;
             });
         const indentacao = ler_indentacao(document, position);
