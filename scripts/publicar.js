@@ -1,37 +1,49 @@
 #!/usr/bin/env node
 /*
- * Publica uma versão nova da extensão, do teste ao envio para o GitHub. Para no primeiro
- * problema; nada é publicado se um teste falhar.
+ * Publica uma versão nova da extensão, do teste ao Marketplace. Para no primeiro problema; nada é
+ * publicado se um teste falhar.
  *
  *   npm run publicar                 0.0.15 -> 0.0.16
  *   npm run publicar -- minor        0.0.15 -> 0.1.0 (ou major)
  *   npm run publicar -- --ensaio     confere e testa, mas não publica nem cria versão
+ *   npm run publicar -- --com-token  publica daqui, com o token do .env, sem depender do GitHub
  *
- * Etapas: repositório; token, compilação, tipos e lint, ao mesmo tempo; regras reais (scripts/corpus.js
- * contra o retrato "base"); testes no VS Code; versão, commit, tag e Marketplace (vsce); git push.
+ * Etapas: repositório; pacote (que compila e confere os tipos) e lint, ao mesmo tempo; regras reais
+ * (scripts/corpus.js contra o retrato "base"); testes no VS Code; versão, commit e tag; envio ao GitHub.
+ * A tag dispara o .github/workflows/publicar.yml, que publica no Marketplace sem token guardado; este
+ * script espera ele terminar. As regras reais têm código de cliente: por isso o corpus só roda aqui.
  *
- * Se falhar depois de criar a versão (rede, token), é só rodar de novo: com a tag da versão
- * atual no último commit, ele termina essa publicação em vez de subir outra versão.
+ * Se falhar depois de criar a versão, é só rodar de novo: com a tag da versão atual no último commit,
+ * ele termina essa publicação em vez de subir outra versão.
  *
- * O token do Marketplace vem do .env (PAT=...), fora do git.
+ * O --com-token é a reserva: lê PAT=... do .env, fora do git. Os tokens globais do Azure DevOps deixam
+ * de funcionar em 27/01/2027.
  */
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 
 const RAIZ = path.join(__dirname, "..");
 const RAMO = "master";
+const REPOSITORIO = "gtopanotti/lsp-formatter";
+const WORKFLOW = "publicar.yml";
 const RETRATO = "base";
 const VSCODE_INSTALADO = "C:/Program Files/Microsoft VS Code/Code.exe";
 
-const TSC = "node_modules/typescript/bin/tsc";
 const ESLINT = "node_modules/eslint/bin/eslint.js";
 const VSCE = "node_modules/@vscode/vsce/vsce";
 
+// a API do GitHub sem login aceita 60 consultas por hora
+const INTERVALO = 15_000;
+const ESPERA_COMECAR = 3 * 60_000;
+const ESPERA_TERMINAR = 20 * 60_000;
+
 function args() {
-    const opt = { nivel: "patch", ensaio: false };
+    const opt = { nivel: "patch", ensaio: false, com_token: false };
     for (const a of process.argv.slice(2)) {
         if (a == "--ensaio") opt.ensaio = true;
+        else if (a == "--com-token") opt.com_token = true;
         else if (["patch", "minor", "major"].includes(a)) opt.nivel = a;
         else throw new Error("Opção desconhecida: " + a);
     }
@@ -116,27 +128,98 @@ async function conferir_corpus() {
     if (m[1] != "0") throw new Error(`Regras reais: ${m[1]} arquivo(s) formatavam e agora dão erro`);
 }
 
+/* A execução do workflow para a tag, ou undefined se ainda não há. Sem login: o repositório é público. */
+async function buscar_execucao(tag, commit) {
+    const url = `https://api.github.com/repos/${REPOSITORIO}/actions/workflows/${WORKFLOW}/runs?event=push&branch=${tag}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw new Error(`a API do GitHub respondeu ${r.status}`);
+    return (await r.json()).workflow_runs.find((x) => x.head_sha == commit);
+}
+
+/* Espera o workflow da tag terminar. Só volta sem erro se ele publicou. */
+async function acompanhar(tag) {
+    const commit = git("rev-parse", "HEAD");
+    const pagina = `https://github.com/${REPOSITORIO}/actions/workflows/${WORKFLOW}`;
+    const inicio = Date.now();
+    let visto = "";
+    let falha = "";
+    for (;;) {
+        let x;
+        try {
+            x = await buscar_execucao(tag, commit);
+            falha = "";
+        } catch (e) {
+            falha = e.message; // rede ou limite de consultas: não diz nada sobre a publicação
+        }
+        if (x && !visto) console.log(`Acompanhe em ${x.html_url}`);
+        if (x) visto = x.html_url;
+        if (x && x.status == "completed") {
+            if (x.conclusion == "success") return;
+            throw new Error(
+                `A publicação no GitHub terminou com "${x.conclusion}": ${visto}\n` +
+                    `Para repetir, use "Re-run failed jobs" nessa página e rode este comando de novo.\n` +
+                    `Para publicar daqui, com o token do .env: npm run publicar -- --com-token`
+            );
+        }
+        const passou = Date.now() - inicio;
+        if (passou > (visto ? ESPERA_TERMINAR : ESPERA_COMECAR))
+            throw new Error(
+                (visto ? "A publicação no GitHub ainda não terminou" : `Não achei no GitHub a publicação da ${tag}`) +
+                    (falha ? ` (${falha})` : "") +
+                    `.\nVeja em ${visto || pagina} e rode de novo para continuar esperando.`
+            );
+        await new Promise((ok) => setTimeout(ok, INTERVALO));
+    }
+}
+
+/* Cria a versão no package.json e no package-lock.json, o commit e a tag. */
+function criar_versao(nivel) {
+    // npm é um .cmd no Windows, e o Node só roda .cmd pelo shell; nada aqui vem de fora
+    const r = spawnSync(`npm version ${nivel} -m "versao %s"`, { cwd: RAIZ, shell: true, stdio: "inherit" });
+    if (r.status !== 0) throw new Error(`npm version: falhou (código ${r.status})`);
+}
+
+function esta_no_github(tag) {
+    return git("ls-remote", "--tags", "origin", "refs/tags/" + tag) != "";
+}
+
+function terminou(nova) {
+    console.log(`Versão ${nova} publicada e enviada ao GitHub.`);
+    console.log("O Marketplace leva alguns minutos para mostrar a versão nova.");
+}
+
 async function main() {
     const opt = args();
 
     etapa("Repositório");
     conferir_repositorio();
-    const env = { VSCE_PAT: ler_token() };
+    const env = opt.com_token ? { VSCE_PAT: ler_token() } : {};
 
     const anterior = versao();
     const retomar = git("tag", "--points-at", "HEAD").split(/\r?\n/).includes("v" + anterior);
     if (retomar) console.log(`O último commit já é a versão ${anterior}: termina a publicação dela`);
     else console.log(`Versão atual: ${anterior}; vai subir (${opt.nivel})`);
 
-    // só a compilação grava algo (o out/), e nenhuma das outras três o lê
-    etapa("Token do Marketplace, compilação, tipos e lint");
-    await exigir("Limpeza do out/", ["scripts/limpar_out.js"]);
-    await exigir_todas([
-        ["Token do Marketplace", [VSCE, "verify-pat"], env],
-        ["Compilação", [TSC, "-p", "./"]],
-        ["Conferência de tipos de src/sintaxe", [TSC, "-p", "src/sintaxe"]],
-        ["Lint", [ESLINT, "src", "--ext", "ts"]],
-    ]);
+    // já passou por tudo e já foi enviada: só falta saber como terminou lá
+    if (retomar && !opt.ensaio && !opt.com_token && esta_no_github("v" + anterior)) {
+        etapa("Publicação pelo GitHub");
+        await acompanhar("v" + anterior);
+        terminou(anterior);
+        return;
+    }
+
+    // o pacote daqui só serve de conferência (o publicado sai do GitHub) e deixa o out/ compilado para o resto
+    etapa("Pacote e lint" + (opt.com_token ? ", e token do Marketplace" : ""));
+    const temporaria = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-publicar-"));
+    try {
+        await exigir_todas([
+            ["Pacote", [VSCE, "package", "--out", path.join(temporaria, "extensao.vsix")]],
+            ["Lint", [ESLINT, "src", "--ext", "ts"]],
+            ...(opt.com_token ? [["Token do Marketplace", [VSCE, "verify-pat"], env]] : []),
+        ]);
+    } finally {
+        fs.rmSync(temporaria, { recursive: true, force: true });
+    }
 
     etapa("Regras reais");
     await conferir_corpus();
@@ -152,28 +235,32 @@ async function main() {
         return;
     }
 
-    etapa("Marketplace");
-    const publicar = retomar
-        ? [VSCE, "publish", "--skip-duplicate"]
-        : [VSCE, "publish", opt.nivel, "-m", "versao %s"];
-    const { codigo } = await node(publicar, { env });
+    if (!retomar) {
+        etapa("Versão");
+        criar_versao(opt.nivel);
+    }
     const nova = versao();
-    if (codigo !== 0) {
-        const criada = retomar || nova != anterior;
-        throw new Error(
-            `Marketplace: falhou (código ${codigo})` +
-                (criada ? `\nA versão ${nova} já tem commit e tag; rode de novo para terminar.` : "")
-        );
+    const refazer = `A versão ${nova} já tem commit e tag; rode de novo para terminar.`;
+
+    if (opt.com_token) {
+        etapa("Marketplace");
+        const { codigo } = await node([VSCE, "publish", "--skip-duplicate"], { env });
+        if (codigo !== 0) throw new Error(`Marketplace: falhou (código ${codigo})\n${refazer}`);
     }
 
     etapa("GitHub");
     try {
-        git("push", "origin", RAMO, "v" + nova);
+        // os dois ou nenhum: a tag sozinha publicaria uma versão que não está no ramo
+        git("push", "--atomic", "origin", RAMO, "v" + nova);
     } catch (e) {
-        throw new Error(`A ${nova} está no Marketplace, mas não foi para o GitHub; rode de novo.\n${e.message}`);
+        throw new Error(`O envio ao GitHub falhou. ${refazer}\n${e.message}`);
     }
-    console.log(`Versão ${nova} publicada e enviada ao GitHub.`);
-    console.log("O Marketplace leva alguns minutos para mostrar a versão nova.");
+
+    if (!opt.com_token) {
+        etapa("Publicação pelo GitHub");
+        await acompanhar("v" + nova);
+    }
+    terminou(nova);
 }
 
 main().catch((e) => {

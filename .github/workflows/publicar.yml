@@ -1,0 +1,73 @@
+# Publica a extensão no Marketplace quando chega uma tag "vN". Quem confere, testa contra as regras
+# reais, cria a versão e envia a tag é o "npm run publicar" (scripts/publicar.js), que depois
+# acompanha esta execução.
+#
+# Não há token guardado: o GitHub atesta que quem pede é este arquivo deste repositório, e o Marketplace
+# devolve uma credencial de 15 minutos (Trusted Publishing). A política fica em
+# marketplace.visualstudio.com/manage > Trusted Publishing e cita o nome deste arquivo: ao renomeá-lo,
+# mudar lá também.
+#
+# Pelo botão "Run workflow" é um ensaio: faz tudo, inclusive pedir a credencial, e não publica.
+name: Publicar
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publicar
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # actions presas pelo commit, e não pela tag, que o dono delas pode mover
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: A tag é a da versão do package.json
+        if: github.event_name == 'push'
+        run: |
+          versao="v$(node -p 'require("./package.json").version')"
+          if [ "$GITHUB_REF_NAME" != "$versao" ]; then
+            echo "::error::A tag é $GITHUB_REF_NAME e o package.json diz $versao"
+            exit 1
+          fi
+
+      - name: Dependências
+        run: npm ci --ignore-scripts
+
+      - name: Testes de unidade
+        run: npm run test:unidade
+
+      - name: Pacote
+        run: npx --no-install vsce package --out extensao.vsix
+
+      # se a versão já estiver lá (execução repetida), termina sem erro
+      - name: Marketplace
+        if: github.event_name == 'push'
+        run: npx --no-install vsce publish --oidc --skip-duplicate --packagePath extensao.vsix
+
+      - name: Ensaio, só pede a credencial ao Marketplace
+        if: github.event_name != 'push'
+        run: |
+          node -e '
+            const { getOIDCCredential } = require("@vscode/vsce/out/oidc");
+            getOIDCCredential(require("./package.json").publisher).then(
+              () => console.log("O Marketplace aceitou este workflow. Nada foi publicado."),
+              (e) => { console.log("::error::" + e.message); process.exit(1); }
+            );
+          '
