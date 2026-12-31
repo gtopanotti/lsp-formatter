@@ -130,6 +130,7 @@ async function main() {
 
     // só a compilação grava algo (o out/), e nenhuma das outras três o lê
     etapa("Token do Marketplace, compilação, tipos e lint");
+    await exigir("Limpeza do out/", ["scripts/limpar_out.js"]);
     await exigir_todas([
         ["Token do Marketplace", [VSCE, "verify-pat"], env],
         ["Compilação", [TSC, "-p", "./"]],
