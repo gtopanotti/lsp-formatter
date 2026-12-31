@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
-import { achar_nativa, listar_nativas } from "../../sintaxe/nativas";
+import { achar_nativa, e_nativa_do_hcm, listar_nativas } from "../../sintaxe/nativas";
 
 const RAIZ = path.join(__dirname, "..", "..", "..");
 
@@ -28,6 +28,18 @@ suite("Nativas", () => {
     test("são as mesmas da gramática", () => {
         const lista = fs.readFileSync(path.join(RAIZ, "scripts", "nativas.txt"), "utf8").split(/\r?\n/).filter(Boolean);
         assert.deepStrictEqual(listar_nativas().map((n) => n.nome.toLowerCase()).sort(), lista.sort());
+    });
+
+    test("as que só o HCM tem ficam à parte, e só com o nome", () => {
+        assert.ok(e_nativa_do_hcm("RETFUNEMP"));
+        assert.ok(!e_nativa_do_hcm("IntParaAlfa") && !e_nativa_do_hcm("NaoExiste") && !e_nativa_do_hcm(""));
+        const linhas = fs.readFileSync(path.join(RAIZ, "dados", "nativas-do-hcm.txt"), "utf8").split(/\r?\n/);
+        const nomes = linhas.filter((l) => l && !l.startsWith("#"));
+        assert.ok(nomes.length > 800);
+        for (const nome of nomes) {
+            assert.match(nome, /^\w+$/);
+            assert.strictEqual(achar_nativa(nome), undefined, `${nome} já está no catálogo`);
+        }
     });
 
     /* O catálogo de origem transcreve a documentação da Senior, e este repositório é público */

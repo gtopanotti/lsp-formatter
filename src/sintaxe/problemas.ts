@@ -10,6 +10,8 @@ export interface Problema extends Trecho {
     mensagem: string;
     /* Não é erro: o editor mostra como informação */
     sugestao?: true;
+    /* Só vale se nenhum outro arquivo próximo implementar esta função (ver Aviso, em regras.ts) */
+    funcao_de_fora?: string;
 }
 
 /* Tudo o que há para avisar num fonte: os erros de sintaxe e, depois deles, os avisos das regras da

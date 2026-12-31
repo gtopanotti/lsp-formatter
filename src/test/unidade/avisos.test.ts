@@ -182,8 +182,19 @@ suite("Avisos das regras da linguagem", () => {
             "funcaoSemDefinir",
             "Definir Funcao CalcularImposto();\nCalcularImposto(1);",
             "CalcularImposto(1);\nFuncao CalcularImposto(); { nX = 1; }",
-            "Definir Alfa aX;\nINTPARAALFA(1, aX);"
+            "Definir Alfa aX;\nINTPARAALFA(1, aX);",
+            // * Só o Gestão de Pessoas (HCM) tem: não está no catálogo, que é o do ERP
+            "RetFunEmp(1, 1, 1, DatSis);"
         );
+    });
+
+    test("função que não está no arquivo: diz qual é, para procurar nos outros", () => {
+        const [sem_definir] = da_regra("funcaoSemDefinir", "CalcularImposto(1);");
+        assert.strictEqual(sem_definir.funcao_de_fora, "calcularimposto");
+        const [parecido] = da_regra("nomeParecido", "Funcao SomarItens(); { }\nSomarIten();");
+        assert.strictEqual(parecido.funcao_de_fora, "somariten");
+        const [variavel] = da_regra("nomeParecido", "nCodMsg = 1;\nnX = nCodMg;");
+        assert.ok(variavel && !("funcao_de_fora" in variavel));
     });
 
     test("textoSemDefinir", () => {

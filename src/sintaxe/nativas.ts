@@ -23,9 +23,12 @@ interface Arquivo {
     funcoes: { nome: string; parametros?: string; url?: string }[];
 }
 
-const ARQUIVO = path.join(__dirname, "..", "..", "dados", "nativas.json");
+const DADOS = path.join(__dirname, "..", "..", "dados");
+const ARQUIVO = path.join(DADOS, "nativas.json");
+const ARQUIVO_DO_HCM = path.join(DADOS, "nativas-do-hcm.txt");
 
 let nativas: Map<string, Nativa> | undefined;
+let do_hcm: Set<string> | undefined;
 
 /* Lido só no primeiro uso, para não atrasar a ativação da extensão */
 function carregar(): Map<string, Nativa> {
@@ -60,4 +63,13 @@ export function achar_nativa(nome: string): Nativa | undefined {
 
 export function listar_nativas(): Nativa[] {
     return [...carregar().values()];
+}
+
+/* Se o nome é de uma função que só o Gestão de Pessoas (HCM) tem. Dela só se sabe que existe: não está no
+ * catálogo e não aparece no autocomplete, que é o do ERP. */
+export function e_nativa_do_hcm(nome: string): boolean {
+    do_hcm ??= new Set(
+        fs.readFileSync(ARQUIVO_DO_HCM, "utf8").split(/\r?\n/).filter((l) => l && l[0] !== "#").map((l) => l.toLowerCase())
+    );
+    return do_hcm.has(nome.toLowerCase());
 }

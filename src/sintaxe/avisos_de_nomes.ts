@@ -1,4 +1,4 @@
-import { achar_nativa, listar_nativas } from "./nativas";
+import { achar_nativa, e_nativa_do_hcm, listar_nativas } from "./nativas";
 import { Ocorrencia, Trecho } from "./ocorrencias";
 import { Aviso, Fonte, Regra, VARIAVEL_DA_REGRA, VARIAVEL_DO_ERP } from "./regras";
 import { tipo_do_simbolo } from "./simbolos";
@@ -146,7 +146,8 @@ function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) =>
     const avisos: Aviso[] = [];
     const vistas = new Set<string>();
     for (const { valor, papel, inicio, fim } of funcoes) {
-        if (papel !== "uso" || vistas.has(valor) || conhecidas.has(valor) || achar_nativa(valor)) continue;
+        if (papel !== "uso" || vistas.has(valor) || conhecidas.has(valor)) continue;
+        if (achar_nativa(valor) || e_nativa_do_hcm(valor)) continue;
         vistas.add(valor);
         const nome = texto.slice(inicio, fim);
         const certo =
@@ -158,6 +159,7 @@ function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) =>
             avisos.push({
                 codigo: "nomeParecido",
                 mensagem: `A função "${nome}" não está neste arquivo nem é nativa. Seria "${certo}"?`,
+                funcao_de_fora: valor,
                 inicio,
                 fim,
             });
@@ -165,8 +167,9 @@ function avisar_funcoes({ texto, ocorrencias }: Fonte, ligada: (regra: Regra) =>
             avisos.push({
                 codigo: "funcaoSemDefinir",
                 mensagem:
-                    `A função "${nome}" não está neste arquivo nem é nativa: confira o nome ou, ` +
-                    `se ela estiver em outro arquivo, declare com "Definir Funcao ${nome}();"`,
+                    `A função "${nome}" não é nativa nem está neste arquivo ou nos outros da pasta: confira o nome ou, ` +
+                    `se ela estiver em outro lugar, declare com "Definir Funcao ${nome}();"`,
+                funcao_de_fora: valor,
                 inicio,
                 fim,
             });

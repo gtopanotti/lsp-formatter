@@ -143,17 +143,17 @@
                     "scope": "resource",
                     "description": "Cursor aberto (\"AbrirCursor\" ou \"SQL_AbrirCursor\") que não é fechado em nenhum lugar do arquivo."
                 },
+                "lsp.avisos.funcaoSemDefinir": {
+                    "type": "boolean",
+                    "default": true,
+                    "scope": "resource",
+                    "description": "Função que não é nativa, não tem \"Definir Funcao\" e não está neste arquivo, nos outros da pasta nem nas pastas acima, até a que está aberta no VS Code."
+                },
                 "lsp.avisos.variavelSemValor": {
                     "type": "boolean",
                     "default": false,
                     "scope": "resource",
                     "description": "Variável lida que não recebe valor nem tem \"Definir\" no arquivo. Bom para regras por identificador. Em relatórios e telas acusa à toa, porque o valor costuma vir de outro fonte."
-                },
-                "lsp.avisos.funcaoSemDefinir": {
-                    "type": "boolean",
-                    "default": false,
-                    "scope": "resource",
-                    "description": "Função que não está no arquivo nem é nativa. Acusa à toa quando ela está em outro arquivo."
                 },
                 "lsp.avisos.textoSemDefinir": {
                     "type": "boolean",

@@ -23,6 +23,15 @@ export function listar_funcoes_implementadas(texto: string): FuncaoImplementada[
     return nomes.map((nome) => ({ nome: nome.texto, ...onde(nome.inicio) }));
 }
 
+/* Das funções procuradas (em minúsculas), as que estão implementadas no fonte */
+export function quais_estao_implementadas(texto: string, procuradas: ReadonlySet<string>): string[] {
+    // * Numa pasta com centenas de arquivos, só os que têm algum dos nomes são lidos como código
+    const minusculo = texto.toLowerCase();
+    if (![...procuradas].some((nome) => minusculo.includes(nome))) return [];
+    const aqui = new Set(listar_funcoes_implementadas(texto).map(({ nome }) => nome.toLowerCase()));
+    return [...procuradas].filter((nome) => aqui.has(nome));
+}
+
 /* Se o nome serve para o que foi digitado no Ctrl+T, pela regra do VS Code: as letras aparecem na mesma ordem,
  * mesmo separadas e sem diferenciar maiúsculas. Ele filtra e ordena de novo o que recebe; o que ele ignora no texto
  * digitado tem de ser ignorado aqui também, ou a função não chegaria até ele. */

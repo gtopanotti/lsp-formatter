@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import { decodificar } from "../../decodificar";
 import { analisar } from "../../sintaxe/analisar";
-import { filtro_da_busca, listar_funcoes_implementadas } from "../../sintaxe/funcoes_implementadas";
+import { filtro_da_busca, listar_funcoes_implementadas, quais_estao_implementadas } from "../../sintaxe/funcoes_implementadas";
 import { Simbolo, listar_simbolos } from "../../sintaxe/simbolos";
 
 suite("Funções implementadas (E5)", () => {
@@ -21,6 +21,13 @@ suite("Funções implementadas (E5)", () => {
             { nome: "Dentro", linha: 4, coluna: 34 },
         ]);
         assert.deepStrictEqual(listar_funcoes_implementadas("nX = 1;"), []);
+    });
+
+    test("das procuradas, as que estão implementadas", () => {
+        const quais = (...nomes: string[]) => quais_estao_implementadas(FONTE, new Set(nomes));
+        assert.deepStrictEqual(quais("dentro", "comentada", "notexto", "calcular", "outra"), ["dentro", "calcular"]);
+        assert.deepStrictEqual(quais("outra"), []);
+        assert.deepStrictEqual(quais(), []);
     });
 
     test("quebras de linha do VS Code: CRLF, LF e CR", () => {

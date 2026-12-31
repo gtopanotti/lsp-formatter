@@ -20,10 +20,10 @@ import { LSPSignatureHelpProvider } from "./providers/LSPSignatureHelpProvider";
 import { LSPWorkspaceSymbolProvider } from "./providers/LSPWorkspaceSymbolProvider";
 
 export function activate(context: vscode.ExtensionContext) {
-    const diagnosticos = new LSPDiagnostics();
+    const busca = new BuscaDoCorpo();
+    const diagnosticos = new LSPDiagnostics(busca);
     const formatador = new LSPFormattingProvider(diagnosticos);
     const indice = new IndiceDeFuncoes();
-    const busca = new BuscaDoCorpo();
     const ficha = new LSPCodeLensProvider();
     context.subscriptions.push(
         diagnosticos,

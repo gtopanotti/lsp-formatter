@@ -17,6 +17,14 @@ FormatarN
 IniciarTransacao()
 OcultaBarraProgressoRelatorio
 
+# * Também fora do catálogo, mas usadas em regras de produção. As três com assinatura são do Gestão de Pessoas (HCM), e ela
+# * vem da página da função em documentacao.senior.com.br/gestao-de-pessoas-hcm
+GeraConferenciaPatrimonio
+MensagemLog(Alfa Mensagem)
+NumeroParaAlfa(Numero xOrigem, Alfa End xDestino)
+RetCampoAlfa
+RetSitEmp(Numero xNumEmp, Numero xTipCol, Numero xNumCad, Numero xDatSit)
+
 # * A assinatura da documentação não diz o que é de saída; a página da função, sim
 ADAdicionaAtributoEntidade(Alfa EntObj, Alfa Attr, Alfa NewValue, Alfa Motive)
 ADAlteraEntidade(Alfa EntObj, Alfa Attr, Alfa NewValue, Alfa Motive)

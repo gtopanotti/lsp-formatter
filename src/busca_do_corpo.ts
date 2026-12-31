@@ -4,6 +4,7 @@ import { TextosLidos, chave, ler_pasta } from "./arquivos";
 import { analisar } from "./sintaxe/analisar";
 import { Destino, achar_implementacoes } from "./sintaxe/definicao";
 import { FuncaoConhecida, achar_funcao } from "./sintaxe/funcoes";
+import { quais_estao_implementadas } from "./sintaxe/funcoes_implementadas";
 import { listar_ocorrencias } from "./sintaxe/ocorrencias";
 
 /* Um arquivo que tem o corpo da função procurada */
@@ -33,12 +34,37 @@ export class BuscaDoCorpo implements vscode.Disposable {
             const destinos = achar_implementacoes(texto, nome);
             return destinos.length ? { uri, texto, destinos } : undefined;
         };
+        return this.ler_pastas(documento, tirar, (achados) => achados.length > 0, token);
+    }
+
+    /* Das funções procuradas (em minúsculas), as que o "achar" encontraria. Lê cada arquivo uma vez só para todas. */
+    async quais_existem(
+        documento: vscode.TextDocument,
+        procuradas: ReadonlySet<string>,
+        token: vscode.CancellationToken
+    ): Promise<Set<string>> {
+        const existem = new Set<string>();
+        const tirar = (_: vscode.Uri, texto: string) => {
+            quais_estao_implementadas(texto, procuradas).forEach((nome) => existem.add(nome));
+            return undefined;
+        };
+        await this.ler_pastas(documento, tirar, () => existem.size === procuradas.size, token);
+        return existem;
+    }
+
+    /* O que "tirar" devolve de cada arquivo, da pasta do documento para as de cima, até bastar. Cancelada, nada. */
+    private async ler_pastas<T>(
+        documento: vscode.TextDocument,
+        tirar: (uri: vscode.Uri, texto: string) => T | undefined,
+        basta: (achados: T[]) => boolean,
+        token: vscode.CancellationToken
+    ): Promise<T[]> {
         const inicio = Date.now();
         const lidos = new Map(this.lidos);
-        let achados: ArquivoComCorpo[] = [];
+        const achados: T[] = [];
         for (const pasta of listar_pastas_da_busca(documento)) {
-            achados = await ler_pasta(pasta, documento.uri, tirar, token, lidos);
-            if (achados.length || token.isCancellationRequested) break;
+            achados.push(...(await ler_pasta(pasta, documento.uri, tirar, token, lidos)));
+            if (basta(achados) || token.isCancellationRequested) break;
         }
         if (Date.now() - inicio > DEMORADA_MS) this.guardar(lidos);
         return token.isCancellationRequested ? [] : achados;

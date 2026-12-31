@@ -247,7 +247,8 @@ suite("Função implementada em outro arquivo (E6)", () => {
     test("pasta lenta: o que foi lido serve para a busca seguinte, até ser salvo", async () => {
         const lidos: string[] = [];
         const textos = new Map([
-            ["/usa.lsp", "Um(); Dois();"],
+            // * Com o "Definir", o aviso de função que não existe não lê a pasta também
+            ["/usa.lsp", "Definir Funcao Um(); Definir Funcao Dois(); Um(); Dois();"],
             ["/um.lsp", "Funcao Um(); { }"],
             ["/dois.lsp", "Funcao Dois(); { }"],
         ]);

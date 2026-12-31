@@ -45,6 +45,7 @@ const { listar_simbolos } = require(path.join(SINTAXE, "simbolos"));
 const { listar_dobras } = require(path.join(SINTAXE, "dobras"));
 const { listar_avisos } = require(path.join(SINTAXE, "avisos"));
 const { REGRAS } = require(path.join(SINTAXE, "regras"));
+const { quais_estao_implementadas } = require(path.join(SINTAXE, "funcoes_implementadas"));
 
 /* Conta também as regras que vêm desligadas */
 const TODAS_AS_REGRAS = Object.fromEntries(Object.keys(REGRAS).map((regra) => [regra, true]));
@@ -178,7 +179,7 @@ function processar(arquivo, base) {
     r.ms = Date.now() - t0;
 
     try {
-        ler_estrutura(texto, r);
+        ler_estrutura(texto, r, arquivo, base);
     } catch (e) {
         r.funcoes = r.simbolos = ["!! " + e.message];
         r.erros_sintaxe = ["!! " + e.message];
@@ -215,7 +216,7 @@ async function processar_todos(arquivos, tarefa) {
 
 /* Parser em árvore (src/sintaxe): a árvore tem de devolver o texto original, e os símbolos entram
  * como "tipo nome detalhe", com o nome da função na frente quando são declarados nela */
-function ler_estrutura(texto, r) {
+function ler_estrutura(texto, r, arquivo, base) {
     const arvore = analisar(texto);
     r.ida_e_volta = imprimir_original(arvore.programa) === texto;
     r.erros_sintaxe = arvore.erros.map((e) => {
@@ -237,12 +238,32 @@ function ler_estrutura(texto, r) {
     r.dobras = dobras.map((d) => `${d.tipo} ${d.inicio + 1}-${d.fim + 1}`);
     r.dobra_invalida = conferir_dobras(texto, dobras);
 
-    r.avisos = listar_avisos(texto, arvore, TODAS_AS_REGRAS).map(({ codigo, mensagem, inicio, fim }) => ({
+    const avisos = listar_avisos(texto, arvore, TODAS_AS_REGRAS);
+    const de_fora = new Set(avisos.flatMap((a) => a.funcao_de_fora || []));
+    const existem = procurar_nas_pastas(arquivo, base, de_fora);
+    const valem = avisos.filter((a) => !existem.has(a.funcao_de_fora));
+    r.avisos = valem.map(({ codigo, mensagem, inicio, fim }) => ({
         regra: codigo,
         linha: texto.slice(0, inicio).split("\n").length,
         trecho: texto.slice(inicio, fim).split(/[\r\n]/)[0],
         mensagem,
     }));
+}
+
+/* Das funções procuradas, as que estão implementadas na pasta do arquivo ou nas de cima, até a do corpus: onde a
+ * extensão procura (src/busca_do_corpo.ts) antes de acusar uma função que não está no arquivo */
+function procurar_nas_pastas(arquivo, base, procuradas) {
+    const existem = new Set();
+    const extensao = path.extname(arquivo).toLowerCase();
+    for (let pasta = path.dirname(arquivo); procuradas.size > existem.size && pasta.length > base.length; ) {
+        for (const e of fs.readdirSync(pasta, { withFileTypes: true })) {
+            const outro = path.join(pasta, e.name);
+            if (e.isDirectory() || path.extname(e.name).toLowerCase() != extensao || outro == arquivo) continue;
+            for (const nome of quais_estao_implementadas(ler(outro), procuradas)) existem.add(nome);
+        }
+        pasta = path.dirname(pasta);
+    }
+    return existem;
 }
 
 /* O VS Code aceita uma dobra por linha e não aceita dobras cruzadas. Devolve o primeiro problema. */

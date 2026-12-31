@@ -315,6 +315,7 @@ ftpssh
 ftpultimoerro
 ftpupload
 fun_cancelasaldorequisicoes
+geraconferenciapatrimonio
 gerahash
 gerahccustos
 geraitemembarquepedido
@@ -644,6 +645,7 @@ lotelctoinicializacon
 lotelctoinicializades
 lotelctolibera
 mensagem
+mensagemlog
 mmbaixacalculajrsmulantcr
 mmbaixacalculareajustecr
 mmbuscacotacaomoeda
@@ -700,6 +702,7 @@ montasaldoantfortipotitulo
 multiplicavalor
 multiplo
 nomecompletousuario
+numeroparaalfa
 obtemidiomaativo
 obtemvalorparam
 obterguid
@@ -754,6 +757,7 @@ reexecutaracaoeletronica
 remeterretornarservico
 removeexpressoesproibidas
 restodivisao
+retcampoalfa
 retdiasemana
 retdiautilantpos
 retiraacentuacao
@@ -787,6 +791,7 @@ retornarservicoop
 retornasaldo
 retornavalorcfg
 retornavalorpreviacsll
+retsitemp
 rownum
 saldo
 saldoanteriorcliente

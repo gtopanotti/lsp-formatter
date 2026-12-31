@@ -73,8 +73,8 @@ No mesmo lugar aparecem os **avisos das regras da linguagem**. Cada um tem uma c
 | `definirFaltando` | cursor sem `Definir Cursor`, variável usada antes do `Definir` dela | ligado |
 | `tipoErrado` | texto em variável `Numero`, número em variável `Alfa`, texto somado ou comparado com número | ligado |
 | `cursorSemFechar` | cursor aberto e nunca fechado no arquivo | ligado |
+| `funcaoSemDefinir` | função que não é nativa, não tem `Definir Funcao` e não está no arquivo, na pasta dele nem nas pastas acima | ligado |
 | `variavelSemValor` | variável lida que não recebe valor nem tem `Definir` no arquivo | desligado |
-| `funcaoSemDefinir` | função que não está no arquivo nem é nativa | desligado |
 | `textoSemDefinir` | variável sem `Definir` que recebe texto | desligado |
 | `colunasDoCursor` | mesmo cursor com `SELECT` de quantidades diferentes de colunas | desligado |
 | `sqlSenior2` | o que o SQL Senior 2 não aceita: `JOIN`, `CASE`, apelido, função do banco | desligado |

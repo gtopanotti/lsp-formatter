@@ -15,8 +15,8 @@ export const REGRAS = {
     definirFaltando: true,
     tipoErrado: true,
     cursorSemFechar: true,
+    funcaoSemDefinir: true,
     variavelSemValor: false,
-    funcaoSemDefinir: false,
     textoSemDefinir: false,
     colunasDoCursor: false,
     sqlSenior2: false,
@@ -32,6 +32,9 @@ export interface Aviso extends Trecho {
     mensagem: string;
     /* Não é erro: o editor mostra como informação */
     sugestao?: true;
+    /* A função (em minúsculas) que não está no arquivo. O aviso só vale se ela também não estiver nos outros da pasta e
+     * das de cima, e quem os lê é quem chama. */
+    funcao_de_fora?: string;
 }
 
 /* O fonte já lido, para cada regra não ter de ler de novo */
