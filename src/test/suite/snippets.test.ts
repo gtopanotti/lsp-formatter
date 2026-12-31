@@ -1,9 +1,9 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
 import { LINGUAGENS } from "../../arquivos";
+import { aceitar_sugestao, digitar_com_a_lista } from "../apoio";
 
 const { commands, window, workspace } = vscode;
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /* Abre o fonte com o cursor no "|" */
 async function abrir(fonte: string, linguagem = "lsp", opcoes: vscode.TextEditorOptions = {}) {
@@ -14,7 +14,6 @@ async function abrir(fonte: string, linguagem = "lsp", opcoes: vscode.TextEditor
     editor.options = { tabSize: 4, insertSpaces: false, ...opcoes };
     const pos = doc.positionAt(offset);
     editor.selection = new vscode.Selection(pos, pos);
-    await esperar(100);
     return { doc, editor, pos };
 }
 
@@ -39,14 +38,10 @@ async function inserir(rotulo: string, fonte: string, linguagem?: string, opcoes
     return { doc, editor };
 }
 
-const digitar = async (texto: string) => {
-    await commands.executeCommand("type", { text: texto });
-    await esperar(60);
-};
+const digitar = (texto: string) => commands.executeCommand("type", { text: texto });
 const proximo = async () => {
     await commands.executeCommand("hideSuggestWidget");
     await commands.executeCommand("jumpToNextSnippetPlaceholder");
-    await esperar(60);
 };
 /* As linhas, sem o espaço que alinha a "\" */
 const linhas = (doc: vscode.TextDocument) =>
@@ -146,13 +141,8 @@ suite("Snippets (I3)", () => {
         /* Digita com a lista aberta desde a primeira letra e aceita o que estiver em destaque, como o Enter e o Tab */
         async function digitar_e_aceitar(palavra: string, fonte = "|") {
             const { doc } = await abrir(fonte);
-            await digitar(palavra[0]);
-            await commands.executeCommand("editor.action.triggerSuggest");
-            await esperar(300);
-            for (const letra of palavra.slice(1)) await digitar(letra);
-            await esperar(600);
-            await commands.executeCommand("acceptSelectedSuggestion");
-            await esperar(100);
+            await digitar_com_a_lista(palavra);
+            await aceitar_sugestao();
             return linhas(doc);
         }
 

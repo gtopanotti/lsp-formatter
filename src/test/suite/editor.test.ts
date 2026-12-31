@@ -1,7 +1,6 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
-
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { ate_ler_a_linguagem, chega_a, digitar } from "../apoio";
 
 async function abrir(conteudo: string): Promise<vscode.TextEditor> {
     const doc = await vscode.workspace.openTextDocument({ language: "lsp", content: conteudo });
@@ -9,18 +8,7 @@ async function abrir(conteudo: string): Promise<vscode.TextEditor> {
     editor.options = { insertSpaces: true, tabSize: 4 };
     const fim = doc.lineAt(doc.lineCount - 1).range.end;
     editor.selection = new vscode.Selection(fim, fim);
-    await esperar(100);
     return editor;
-}
-
-/* Digita caractere por caractere, como no teclado, com pausa entre as teclas: o VS Code só
- * reindenta ao digitar numa linha já colorida, e a coloração é assíncrona. Sem a pausa,
- * nenhuma regra de indentação ao digitar roda, nem a do "}". */
-async function digitar(texto: string) {
-    for (const ch of texto) {
-        await vscode.commands.executeCommand("type", { text: ch });
-        await esperar(60);
-    }
 }
 
 function linha(editor: vscode.TextEditor, n: number) {
@@ -32,6 +20,8 @@ const usar_formatador = (valor?: "atual" | "novo") =>
     vscode.workspace.getConfiguration("lsp").update("formatador", valor, vscode.ConfigurationTarget.Global);
 
 suite("Indentação ao digitar (G4)", () => {
+    suiteSetup(ate_ler_a_linguagem);
+
     test("Se (...) + Enter indenta; Inicio volta para o nível do Se; Fim também", async () => {
         const ed = await abrir("Se (nX = 1)");
         await digitar("\n");
@@ -141,11 +131,7 @@ for (const formatador of ["atual", "novo"] as const)
         }
 
         /* Pelo comando do editor, e não pelo provider: quem mexe nos cursores é o VS Code ao aplicar */
-        async function formatarEditor() {
-            await esperar(200);
-            await vscode.commands.executeCommand("editor.action.formatDocument");
-            await esperar(200);
-        }
+        const formatarEditor = () => vscode.commands.executeCommand("editor.action.formatDocument");
 
         test("não mexe em documento já formatado e, no resto, só na linha que mudou", async () => {
             const editar = async (content: string) => {
@@ -171,9 +157,7 @@ for (const formatador of ["atual", "novo"] as const)
             await formatarEditor();
 
             assert.strictEqual(doc.getText(), "nX = 1;\nSe(nX = 1)\n{\n\tnY = 2;\n}\nnZ = 3;\nnW = 4;");
-            assert.deepStrictEqual(linhas(ed), [3, 0, 6]);
-            assert.strictEqual(ed.selections[2].anchor.line, 5);
-            assert.deepStrictEqual(linhas(metade), [6]);
+            await chega_a(() => [linhas(ed), ed.selections[2].anchor.line, linhas(metade)], [[3, 0, 6], 5, [6]]);
         });
 
         test("mantém os cursores com mais de 1.000 edições, que o VS Code junta em uma", async () => {
@@ -187,8 +171,7 @@ for (const formatador of ["atual", "novo"] as const)
 
             // * Cada linha do original vira 4: Se, {, comando e }
             assert.strictEqual(doc.lineCount, 700 * 4);
-            assert.deepStrictEqual(linhas(ed), [350 * 4, 10 * 4, 690 * 4]);
-            assert.deepStrictEqual(linhas(metade), [500 * 4]);
+            await chega_a(() => [linhas(ed), linhas(metade)], [[350 * 4, 10 * 4, 690 * 4], [500 * 4]]);
         });
     });
 
@@ -445,21 +428,16 @@ suite("Dobrar código (G5)", () => {
 
     test("dobrar tudo deixa visíveis os cabeçalhos, o Senao e o Fim", async () => {
         const ed = await abrir(fonte);
-        await esperar(500); // * As faixas são pedidas com atraso
         await vscode.commands.executeCommand("editor.foldAll");
-        await esperar(300);
-        assert.deepStrictEqual(visiveis(ed), [0, 2, 4, 9, 11, 12]);
+        await chega_a(() => visiveis(ed), [0, 2, 4, 9, 11, 12]);
 
         await vscode.commands.executeCommand("editor.unfoldAll");
-        await esperar(300);
-        assert.strictEqual(visiveis(ed).length, 13);
+        await chega_a(() => visiveis(ed).length, 13);
     });
 
     test("dobrar só os comentários", async () => {
         const ed = await abrir(fonte);
-        await esperar(500);
         await vscode.commands.executeCommand("editor.foldAllBlockComments");
-        await esperar(300);
-        assert.deepStrictEqual(visiveis(ed), [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        await chega_a(() => visiveis(ed), [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     });
 });

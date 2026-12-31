@@ -2,8 +2,7 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 import { BuscaDoCorpo } from "../../busca_do_corpo";
 import { LSPSignatureHelpProvider } from "../../providers/LSPSignatureHelpProvider";
-
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { aceitar_sugestao, digitar, digitar_com_a_lista } from "../apoio";
 
 /* Abre o fonte com o cursor no "|" */
 async function abrir(fonte: string) {
@@ -13,15 +12,7 @@ async function abrir(fonte: string) {
     const editor = await vscode.window.showTextDocument(doc);
     const pos = doc.positionAt(offset);
     editor.selection = new vscode.Selection(pos, pos);
-    await esperar(100);
     return { doc, editor, pos };
-}
-
-async function digitar(texto: string) {
-    for (const ch of texto) {
-        await vscode.commands.executeCommand("type", { text: ch });
-        await esperar(60);
-    }
 }
 
 async function hover(fonte: string) {
@@ -44,22 +35,6 @@ async function sugestoes(fonte: string) {
         kind: item.kind,
         item,
     }));
-}
-
-/* Digita com a lista de sugestões aberta desde a primeira letra. É o que o VS Code faz sozinho, mas só se a
- * janela tiver o foco, e o teste pode estar rodando atrás de outra. */
-async function digitar_com_a_lista(palavra: string) {
-    await digitar(palavra[0]);
-    await vscode.commands.executeCommand("editor.action.triggerSuggest");
-    await esperar(300);
-    await digitar(palavra.slice(1));
-}
-
-/* O Enter com a lista aberta aceita a sugestão; o comando não faz nada se ela estiver fechada */
-async function aceitar() {
-    await esperar(600);
-    await vscode.commands.executeCommand("acceptSelectedSuggestion");
-    await esperar(100);
 }
 
 const palavras_do_vscode = (valor: string | undefined) =>
@@ -166,13 +141,13 @@ suite("Autocomplete (I1)", () => {
         await palavras_do_vscode("off");
         const { doc } = await abrir("|");
         await digitar_com_a_lista("intparaal");
-        await aceitar();
+        await aceitar_sugestao();
         assert.strictEqual(doc.getText(), "IntParaAlfa");
 
         for (const palavra of ["inicio", "senao", "pare", "definir"]) {
             const { doc } = await abrir("|");
             await digitar_com_a_lista(palavra);
-            await aceitar();
+            await aceitar_sugestao();
             assert.strictEqual(doc.getText(), palavra);
         }
     });
@@ -180,7 +155,7 @@ suite("Autocomplete (I1)", () => {
     test("digitando: o : dentro do SQL abre a lista das variáveis", async () => {
         const { doc } = await abrir('Definir Numero nCodigo;\nExecSql "DELETE FROM T WHERE X = |";');
         await digitar(":");
-        await aceitar();
+        await aceitar_sugestao();
         assert.strictEqual(doc.lineAt(1).text, 'ExecSql "DELETE FROM T WHERE X = :nCodigo";');
     });
 });
@@ -191,7 +166,7 @@ suite("Autocomplete depois do ponto (I2)", () => {
     const digitar_e_aceitar = async (fonte: string, texto: string) => {
         const { doc } = await abrir(CURSOR + fonte);
         await (texto[0] === "." ? digitar(texto) : digitar_com_a_lista(texto));
-        await aceitar();
+        await aceitar_sugestao();
         return doc.lineAt(doc.lineCount - 1).text;
     };
     // * Sem as palavras dos documentos que os outros testes deixaram abertos

@@ -3,9 +3,9 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { BuscaDoCorpo } from "../../busca_do_corpo";
+import { ate, chega_a, esperar } from "../apoio";
 
 const { workspace, commands } = vscode;
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /* Roda na janela com a pasta temporária "regras" aberta (ver runTest.ts), depois do procurar_funcao.test.ts, que
  * confere o que acontece sem nenhum arquivo LSP aberto */
@@ -76,10 +76,12 @@ suite("Função implementada em outro arquivo (E6)", () => {
             editor.selection = new vscode.Selection(0, 10, 0, 10);
             await commands.executeCommand("editor.action.revealDefinition");
             const ativo = () => vscode.window.activeTextEditor!;
-            for (let i = 0; i < 100 && ativo().document === editor.document; i++) await esperar(50);
-            const { document, selection } = ativo();
+            await ate(() => ativo().document !== editor.document, "abrir o outro arquivo");
+            const { document } = ativo();
             assert.strictEqual(document.fileName, no_disco(path.join(pasta, "corpo.lsp")));
-            assert.strictEqual(document.getText(new vscode.Range(selection.active, selection.active.translate(0, 5))), "Somar");
+            const no_cursor = ({ selection: { active } }: vscode.TextEditor) =>
+                document.getText(new vscode.Range(active, active.translate(0, 5)));
+            await chega_a(() => no_cursor(ativo()), "Somar");
 
             // * O trecho que o VS Code mostra ao passar o mouse com o Ctrl: a função inteira
             const [link] = await commands.executeCommand<vscode.LocationLink[]>(
@@ -289,8 +291,7 @@ suite("Função implementada em outro arquivo (E6)", () => {
             await editar(um, "nX = 1; Funcao Um(); { }");
             assert.ok(await um.save());
             await descartar(um);
-            for (let i = 0; i < 100 && !um.isClosed; i++) await esperar(50);
-            assert.ok(um.isClosed);
+            await ate(() => um.isClosed, "fechar o documento");
             assert.deepStrictEqual(await achar("um"), [["/um.lsp:15"], ["/um.lsp"]]);
         } finally {
             busca.dispose();

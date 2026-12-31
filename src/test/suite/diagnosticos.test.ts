@@ -3,8 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { ate, esperar } from "../apoio";
 
 const abrirTexto = (content: string, language = "lsp") => vscode.workspace.openTextDocument({ language, content });
 
@@ -19,12 +18,6 @@ async function trocar(doc: vscode.TextDocument, texto: string) {
     const we = new vscode.WorkspaceEdit();
     we.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), texto);
     await vscode.workspace.applyEdit(we);
-}
-
-/* Espera até 5 s pela condição, que depende de eventos do VS Code */
-async function ate(condicao: () => boolean, oque: string) {
-    for (let i = 0; i < 100 && !condicao(); i++) await esperar(50);
-    assert.ok(condicao(), oque);
 }
 
 suite("Erro de sintaxe enquanto digita (D1)", () => {
@@ -217,17 +210,17 @@ suite("Formatar com erro (D1)", () => {
     test("o cursor só vai até o erro se ele estiver fora da tela", async () => {
         const doc = await abrirTexto("nX=;\n" + "nY=1;\n".repeat(300));
         const editor = await vscode.window.showTextDocument(doc);
-        const cursor = (linha: number) => {
+        const cursor = async (linha: number, erro_na_tela: boolean) => {
             editor.selection = new vscode.Selection(linha, 2, linha, 2);
             editor.revealRange(editor.selection, vscode.TextEditorRevealType.AtTop);
+            const na_tela = (l: number) => editor.visibleRanges.some((r) => r.start.line <= l && l <= r.end.line);
+            await ate(() => na_tela(linha) && na_tela(0) === erro_na_tela, `mostrar a linha ${linha}`);
         };
-        cursor(3);
-        await esperar(300);
+        await cursor(3, true);
         await formatar(doc);
         assert.deepStrictEqual([editor.selection.active.line, editor.selection.active.character], [3, 2]);
 
-        cursor(250);
-        await esperar(300);
+        await cursor(250, false);
         await formatar(doc);
         assert.strictEqual(editor.selection.active.line, 0);
     });

@@ -2,7 +2,6 @@ import * as assert from "assert";
 import * as vscode from "vscode";
 
 const { commands, window, workspace } = vscode;
-const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /* Sem valor, volta ao padrão */
 const configurar = (nome: string, valor?: unknown) =>
@@ -23,9 +22,7 @@ suite("lsp.formatarSql (F4)", () => {
         const editor = await window.showTextDocument(document, { preview: false });
         editor.options = { insertSpaces: false, tabSize: 4 };
         editor.selection = new vscode.Selection(4, 0, 4, 5); // * no meio do SQL
-        await esperar(200);
         await commands.executeCommand(comando);
-        await esperar(200);
         return document.getText();
     }
 

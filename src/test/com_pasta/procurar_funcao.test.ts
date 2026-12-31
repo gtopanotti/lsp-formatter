@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { IndiceDeFuncoes } from "../../indice_de_funcoes";
+import { ate, chega_a } from "../apoio";
 
 const { workspace, commands } = vscode;
 
@@ -247,13 +248,16 @@ suite("Procurar função em todos os arquivos, Ctrl+T (E5)", () => {
         gravar("compras/a.lsp", "nX = 1;\n  Funcao GravarPedido(); { }");
         await ate_achar("GravarPedido compras/a.lsp:1:9", "GravarPedido vendas/a.lsp:0:7", INICIAL);
 
+        assert.strictEqual(vscode.window.activeTextEditor, undefined);
         await commands.executeCommand("workbench.action.quickOpen", "#grped compras");
-        await new Promise((r) => setTimeout(r, 1000));
-        await commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
-        const ativo = () => vscode.window.activeTextEditor;
-        for (let i = 0; i < 100 && !ativo(); i++) await new Promise((r) => setTimeout(r, 50));
-        assert.strictEqual(path.relative(raiz, ativo()!.document.fileName), path.join("compras", "a.lsp"));
-        assert.deepStrictEqual([ativo()!.selection.active.line, ativo()!.selection.active.character], [1, 9]);
+        // * O Enter não faz nada enquanto a lista está vazia
+        await ate(async () => {
+            await commands.executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+            return vscode.window.activeTextEditor;
+        }, "abrir o arquivo da função escolhida");
+        const editor = vscode.window.activeTextEditor!;
+        assert.strictEqual(path.relative(raiz, editor.document.fileName), path.join("compras", "a.lsp"));
+        await chega_a(() => [editor.selection.active.line, editor.selection.active.character], [1, 9]);
     });
 
     test("cancelada no meio, a busca seguinte termina a leitura", async () => {

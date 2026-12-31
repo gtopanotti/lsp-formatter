@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import * as net from "net";
 import * as os from "os";
 import * as path from "path";
 import { runTests } from "@vscode/test-electron";
@@ -8,15 +9,26 @@ import { runTests } from "@vscode/test-electron";
  * numa janela sem nenhuma reinicia a extensão e derruba o teste.
  * VSCODE_EXECUTABLE: usa um VS Code já instalado (ex.: C:/Program Files/Microsoft VS Code/Code.exe)
  * em vez de baixar um. VSCODE_VERSION: versão a baixar (padrão: a estável mais recente). */
+const porta_livre = () =>
+    new Promise<number>((ok, falhou) => {
+        const servidor = net.createServer().on("error", falhou);
+        servidor.listen(0, "127.0.0.1", () => {
+            const { port } = servidor.address() as net.AddressInfo;
+            servidor.close(() => ok(port));
+        });
+    });
+
 async function rodar(testes: string, argumentos: string[]): Promise<boolean> {
     try {
+        // * Só este computador chega a ela; é por onde o foco.ts faz a janela agir como se tivesse o foco
+        const porta = await porta_livre();
         await runTests({
             extensionDevelopmentPath: path.resolve(__dirname, "../../"),
             extensionTestsPath: path.resolve(__dirname, "./suite/index"),
-            extensionTestsEnv: { ["LSP_TESTES"]: testes },
+            extensionTestsEnv: { ["LSP_TESTES"]: testes, ["LSP_PORTA"]: String(porta) },
             vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || undefined,
             version: process.env.VSCODE_VERSION || undefined,
-            launchArgs: [...argumentos, "--disable-extensions"],
+            launchArgs: [...argumentos, "--disable-extensions", `--remote-debugging-port=${porta}`],
         });
         return true;
     } catch (err) {
