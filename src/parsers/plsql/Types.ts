@@ -23,6 +23,8 @@ export interface PSQLAstBin {
     not?: boolean;
     left: PSQLAst;
     right: PSQLAst;
+    /* LIKE ... ESCAPE */
+    escape?: PSQLAst;
 }
 
 export interface PSQLAstBetween {
@@ -35,6 +37,35 @@ export interface PSQLAstCall {
     type: "call";
     func: PSQLAst;
     args: PSQLAst;
+}
+
+/* "CODEMP(+)" */
+export interface PSQLAstOuter {
+    type: "outer";
+    column: PSQLAst;
+}
+
+/* "CAST(A AS NUMBER(10, 2))" */
+export interface PSQLAstCast {
+    type: "cast";
+    func: PSQLAst;
+    value: PSQLAst;
+    to: PSQLAst;
+}
+
+/* "SUM(A) OVER (PARTITION BY B ORDER BY C)" */
+export interface PSQLAstOver {
+    type: "over";
+    call: PSQLAst;
+    partition: PSQLAst[];
+    order_by: PSQLAstSelectOrderBy[];
+}
+
+/* "WITH X (A, B) AS (SELECT ...), Y AS (...) SELECT ..." */
+export interface PSQLAstWith {
+    type: "with";
+    tables: { name: PSQLAst; columns?: PSQLAst; query: PSQLAst }[];
+    body: PSQLAst;
 }
 
 export interface PSQLAstTuple {
@@ -72,8 +103,10 @@ export interface PSQLAstVarDot {
 
 export interface PSQLAstCase {
     type: "case";
+    /* "CASE A WHEN 1" */
+    value?: PSQLAst;
     when: PSQLAst[];
-    else: PSQLAst;
+    else?: PSQLAst;
 }
 
 export interface PSQLAstWhen {
@@ -115,6 +148,10 @@ export interface PSQLAstSelect {
     group_by?: PSQLAst[];
     order_by?: PSQLAstSelectOrderBy[];
     having?: PSQLAst;
+    /* Escrito depois do ORDER BY */
+    having_last?: boolean;
+    /* "FETCH FIRST 1 ROWS ONLY", palavra a palavra */
+    fetch?: string[];
     for_update?: boolean;
     parenteses?: boolean;
 }
@@ -177,7 +214,9 @@ export interface PSQLAstJoin {
     type: "join";
     join_type: string;
     table: PSQLAstTableRef;
-    on: PSQLAst;
+    /* Sem os dois no CROSS e no NATURAL */
+    on?: PSQLAst;
+    using?: PSQLAst;
 }
 
 export type PSQLAst =
@@ -198,6 +237,10 @@ export type PSQLAst =
     | PSQLPostComment
     | PSQLAstBin
     | PSQLAstCall
+    | PSQLAstOuter
+    | PSQLAstCast
+    | PSQLAstOver
+    | PSQLAstWith
     | PSQLAstTuple
     | PSQLAstParam
     | PSQLAstUpdateSet

@@ -40,6 +40,8 @@ export class PSQLTokenStream {
     static is_op_char(ch) {
         return "+-*/%=<>!|".indexOf(ch) >= 0;
     }
+    /* Do mais longo para o mais curto: é o que separa o "-" de "B=-1" */
+    static operators = ["<=", ">=", "<>", "!=", "||", "+", "-", "*", "/", "%", "=", "<", ">"];
     static is_punc(ch) {
         // return ",;(){}[]".indexOf(ch) >= 0;
         return ",;:(){}.[]".indexOf(ch) >= 0;
@@ -135,6 +137,16 @@ export class PSQLTokenStream {
         };
     }
 
+    read_operator(): PSQLToken {
+        const two = this.input.peek() + this.input.peek_plus();
+        // * O comentário vai até o fim da linha, e formatar pode pôr outra coisa nela
+        if (two == "--") this.input.croak('Comentário com "--"');
+        const operator = PSQLTokenStream.operators.find((op) => two.startsWith(op));
+        if (!operator) this.input.croak("Não foi possivel lidar com o char: " + two[0]);
+        for (const _ of operator) this.input.next();
+        return { type: "op", value: operator };
+    }
+
     read_empty() {
         return this.read_while(PSQLTokenStream.is_whitespace);
     }
@@ -156,11 +168,7 @@ export class PSQLTokenStream {
                 type: "punc",
                 value: this.input.next(),
             };
-        if (PSQLTokenStream.is_op_char(ch))
-            return {
-                type: "op",
-                value: this.read_while(PSQLTokenStream.is_op_char),
-            };
+        if (PSQLTokenStream.is_op_char(ch)) return this.read_operator();
         this.input.croak("Não foi possivel lidar com o char: " + ch);
     }
     peek() {

@@ -173,7 +173,7 @@ suite("Formatador atual: textos e SQL", () => {
     });
 
     test("SQL que o PSQLParser não lê, ou que sairia com outros caracteres, fica como está", () => {
-        for (const sql of ["select A from T where", "with X as (select 1 from T) select A from X", "select A as \\\"Nome\\\" from T"])
+        for (const sql of ["select A from T where", "select A from T where B = 1 -- fim", "select A as \\\"Nome\\\" from T"])
             formata(`ExecSql "${sql}";`, `ExecSql "${sql}";`);
     });
 

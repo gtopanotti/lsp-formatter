@@ -4,6 +4,7 @@ import {
     PSQLAstBin,
     PSQLAstCall,
     PSQLAstCase,
+    PSQLAstCast,
     PSQLAstColumnsExpr,
     PSQLAstComment,
     PSQLAstDelete,
@@ -13,6 +14,7 @@ import {
     PSQLAstInsert,
     PSQLAstJoin,
     PSQLAstListAgg,
+    PSQLAstOver,
     PSQLAstParam,
     PSQLAstSelect,
     PSQLAstSelectOrderBy,
@@ -26,6 +28,7 @@ import {
     PSQLAstVarDot,
     PSQLAstWhen,
     PSQLAstWhere,
+    PSQLAstWith,
     PSQLPostComment,
     PSQLPreComment,
 } from "./Types";
@@ -105,6 +108,8 @@ function unp_select(ast: PSQLAstSelect) {
         tab_decr();
     }
 
+    if (ast?.having && !ast.having_last) retorno += unp_having(ast.having);
+
     if (ast?.order_by?.length) {
         retorno += "\n" + get_tab() + "ORDER BY\n";
         tab_incr();
@@ -114,17 +119,32 @@ function unp_select(ast: PSQLAstSelect) {
         tab_decr();
     }
 
-    if (ast?.having) {
-        retorno += "\n" + get_tab() + "HAVING\n";
-        tab_incr();
-        // * Como no WHERE, um AND ou OR por linha
-        retorno += get_tab() + unparse(ast.having, { type: "where", value: [ast.having] });
-        tab_decr();
-    }
+    if (ast?.having_last) retorno += unp_having(ast.having);
 
+    if (ast?.fetch) retorno += "\n" + get_tab() + ast.fetch.join(" ");
     if (ast?.for_update) retorno += "\n" + get_tab() + "FOR UPDATE ";
     retorno += "\n";
     return retorno;
+}
+
+function unp_having(having: PSQLAst) {
+    let retorno = "\n" + get_tab() + "HAVING\n";
+    tab_incr();
+    // * Como no WHERE, um AND ou OR por linha
+    retorno += get_tab() + unparse(having, { type: "where", value: [having] });
+    tab_decr();
+    return retorno;
+}
+
+function unp_with(ast: PSQLAstWith) {
+    const tables = ast.tables.map(
+        ({ name, columns, query }) =>
+            unparse(name) + (columns ? " " + unparse(columns) : "") + " AS " + unparse(query)
+    );
+    const body = unparse(ast.body);
+    return (
+        "\n" + get_tab() + "WITH " + tables.join(",\n" + get_tab()) + (body[0] == "\n" ? "" : "\n" + get_tab()) + body
+    );
 }
 
 function unp_columns_expr(ast: PSQLAstColumnsExpr, ast_pai: PSQLAst) {
@@ -170,9 +190,10 @@ function unp_table_ref(ast: PSQLAstTableRef) {
 function unp_join(ast: PSQLAstJoin) {
     let retorno = "\n" + get_tab() + ast.join_type.toUpperCase() + " ";
 
-    retorno += unparse(ast.table) + " ";
+    retorno += unparse(ast.table);
+    if (ast?.using) retorno += " USING " + unparse(ast.using);
     if (ast?.on) {
-        retorno += "ON\n";
+        retorno += " ON\n";
         tab_incr();
         retorno += get_tab();
         retorno += unparse(ast.on, ast);
@@ -250,12 +271,12 @@ function unp_delete(ast: PSQLAstDelete) {
 function unp_case(ast: PSQLAstCase) {
     let retorno = "CASE ";
 
+    if (ast?.value) retorno += unparse(ast.value);
     for (const current of ast.when) {
         retorno += unparse(current);
     }
 
-    retorno += " ELSE ";
-    retorno += unparse(ast.else);
+    if (ast?.else) retorno += " ELSE " + unparse(ast.else);
     retorno += " END ";
 
     return retorno;
@@ -336,6 +357,18 @@ function unp_call(ast: PSQLAstCall) {
     return unparse(ast.func) + unparse(ast.args, ast);
 }
 
+function unp_cast(ast: PSQLAstCast) {
+    return unparse(ast.func) + "(" + unparse(ast.value) + " AS " + unparse(ast.to) + ")";
+}
+
+function unp_over(ast: PSQLAstOver) {
+    const list = (items: PSQLAst[]) => items.map((current) => unparse(current)).join(", ");
+    const parts = [];
+    if (ast.partition.length) parts.push("PARTITION BY " + list(ast.partition));
+    if (ast.order_by.length) parts.push("ORDER BY " + list(ast.order_by));
+    return unparse(ast.call) + " OVER (" + parts.join(" ") + ")";
+}
+
 function unp__inserir(ast: PSQLAstCall) {
     let retorno = "\n" + get_tab();
     retorno += unp_call(ast);
@@ -366,6 +399,7 @@ function unp_tuple(ast: PSQLAstTuple, ast_pai: PSQLAst): string {
 }
 
 function unp_binary(ast: PSQLAstBin, ast_pai: PSQLAst = undefined): string {
+    if (ast.operator == "||") return unp_concat(ast, ast_pai);
     let retorno = "";
     let space = " ";
     if (
@@ -379,7 +413,25 @@ function unp_binary(ast: PSQLAstBin, ast_pai: PSQLAst = undefined): string {
     retorno += unparse(ast.left, ast_pai);
     retorno += space + (ast?.not ? "NOT " : "") + ast.operator.toUpperCase();
     retorno += " " + unparse(ast.right, ast_pai);
+    if (ast?.escape) retorno += " ESCAPE " + unparse(ast.escape);
     return retorno;
+}
+
+const MAX_CONCAT = 120;
+
+/* "A || B || C" numa linha só ou, se ficar comprido, um pedaço por linha */
+function unp_concat(ast: PSQLAstBin, ast_pai: PSQLAst): string {
+    const items: PSQLAst[] = [];
+    let first: PSQLAst = ast;
+    while (first.type == "binary" && first.operator == "||" && !first["parenteses"]) {
+        items.unshift(first.right);
+        first = first.left;
+    }
+    const parts = [first, ...items].map((item) => unparse(item, ast_pai));
+    const line = parts.join(" || ");
+    if (line.length <= MAX_CONCAT) return line;
+    // * O pedaço que já tem linhas próprias, como um SELECT, desce um nível junto
+    return parts.map((part, i) => (i ? part.replace(/\n/g, "\n\t") : part)).join("\n" + get_tab() + "\t|| ");
 }
 
 function unp_unary(ast: PSQLAstUnary): string {
@@ -399,6 +451,11 @@ function unp_parenteses(ast: PSQLAst, ast_pai: PSQLAst) {
 }
 
 function unparse_ast(ast: PSQLAst, ast_pai: PSQLAst): string {
+    // * No valor simples, quem escreve o sinal é o unp_val
+    if (ast["minus"] && ast.type != "var" && ast.type != "num") {
+        ast["minus"] = undefined;
+        return "-" + unparse_ast(ast, ast_pai);
+    }
     if (ast["parenteses"] == true) {
         ast["parenteses"] = undefined;
         return unp_parenteses(ast, ast_pai);
@@ -432,6 +489,10 @@ function unparse_ast(ast: PSQLAst, ast_pai: PSQLAst): string {
     else if (ast.type == "when") return unp_case_when(ast);
     else if (ast.type == "listagg") return unp_listagg(ast);
     else if (ast.type == "call") return unp_call(ast);
+    else if (ast.type == "outer") return unparse(ast.column) + "(+)";
+    else if (ast.type == "cast") return unp_cast(ast);
+    else if (ast.type == "over") return unp_over(ast);
+    else if (ast.type == "with") return unp_with(ast);
     else if (ast.type == "tuple") return unp_tuple(ast, ast_pai);
     else if (ast.type == "param") return unp_param(ast);
     else if (ast.type == "var_dot") return unp_var_dot(ast);

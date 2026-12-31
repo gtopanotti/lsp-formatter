@@ -13,6 +13,7 @@ import {
     PSQLAstInsert,
     PSQLAstJoin,
     PSQLAstListAgg,
+    PSQLAstOver,
     PSQLAstParam,
     PSQLAstSelectOrderBy,
     PSQLAstTableRef,
@@ -21,6 +22,7 @@ import {
     PSQLAstVal,
     PSQLAstVarDot,
     PSQLAstWhere,
+    PSQLAstWith,
 } from "./Types";
 import { plsql_unparse_global } from "./UnParser";
 
@@ -103,6 +105,21 @@ export class PSQLParser {
             (!vr || tok.value.toLowerCase() == vr.toLowerCase()) &&
             tok
         );
+    }
+    /* Se o token depois do atual é um destes, sem diferenciar maiúsculas */
+    private next_is(...values: string[]) {
+        const tok = this.token.peek_next();
+        return tok && tok.type != "str" && values.includes(String(tok.value).toLowerCase());
+    }
+    private is_join() {
+        if (this.is_kw_multiple(["inner", "left", "right", "cross", "outer", "join"])) return true;
+        return (
+            (this.is_var_case_insentive("full") || this.is_var_case_insentive("natural")) &&
+            this.next_is("inner", "left", "right", "full", "outer", "join")
+        );
+    }
+    private is_fetch() {
+        return this.is_var_case_insentive("fetch") && this.next_is("first", "next");
     }
     private is_agg_function(ast: PSQLAst) {
         return (
@@ -223,14 +240,8 @@ export class PSQLParser {
             this.skip_kw("within");
             this.skip_kw("group");
             this.skip_punc("(");
-            this.skip_kw("order");
-            this.skip_kw("by");
-            group.push(this.parse_expression());
-            while (this.is_punc(",")) {
-                this.skip_punc(",");
-                group.push(this.parse_expression());
-            }
-
+            if (!this.is_kw("order")) this.token.croak('Esperando keyword: "order"');
+            group = this.parse_order_by_itens();
             this.skip_punc(")");
         }
 
@@ -255,6 +266,7 @@ export class PSQLParser {
 
     private parse_case(): PSQLAstCase {
         this.skip_kw("case");
+        let value = this.is_kw("when") ? undefined : this.parse_expression();
         let when: PSQLAst[] = [];
         while (this.is_kw("when")) {
             this.skip_kw("when");
@@ -268,11 +280,16 @@ export class PSQLParser {
                 then: then_exp,
             });
         }
-        this.skip_kw("else");
-        let else_ast = this.parse_expression();
+        if (!when.length) this.token.croak('Esperando keyword: "when"');
+        let else_ast = undefined;
+        if (this.is_kw("else")) {
+            this.skip_kw("else");
+            else_ast = this.parse_expression();
+        }
         this.skip_kw("end");
         return {
             type: "case",
+            value: value,
             when: when,
             else: else_ast,
         };
@@ -361,9 +378,14 @@ export class PSQLParser {
 
         let group_by = this.parse_group_by_itens();
 
+        let having = this.parse_having();
+
         let order_by = this.parse_order_by_itens();
 
-        let having = this.parse_having();
+        let having_last = !having && !!this.is_kw("having");
+        if (having_last) having = this.parse_having();
+
+        let fetch = this.is_fetch() ? this.parse_fetch() : undefined;
 
         let for_update = false;
         if (this.is_var_case_insentive("for")) {
@@ -381,8 +403,37 @@ export class PSQLParser {
             group_by: group_by,
             order_by: order_by,
             having: having,
+            having_last: having_last,
+            fetch: fetch,
             for_update: for_update,
         });
+    }
+
+    /* "FETCH FIRST 10 ROWS ONLY" */
+    private parse_fetch(): string[] {
+        const words = [this.token.next().value, this.token.next().value];
+        if (this.token.peek()?.type == "num") words.push(this.token.next().value);
+        for (const options of [["row", "rows"], ["only"]]) {
+            const tok = this.is_var();
+            if (!tok || !options.includes(tok.value.toLowerCase()))
+                this.token.croak('Esperando: "' + options[0] + '"');
+            words.push(this.token.next().value);
+        }
+        return words.map((word) => String(word).toUpperCase());
+    }
+
+    private parse_with(): PSQLAstWith {
+        this.token.next();
+        const tables: PSQLAstWith["tables"] = [];
+        do {
+            if (this.is_punc(",")) this.skip_punc(",");
+            if (!this.is_var()) this.token.croak("Esperando o nome da consulta do WITH");
+            const name = <PSQLAstVal>this.token.next();
+            const columns = this.is_punc("(") ? this.parse_tuple() : undefined;
+            this.skip_kw("as");
+            tables.push({ name: name, columns: columns, query: this.parse_tuple() });
+        } while (this.is_punc(","));
+        return { type: "with", tables: tables, body: this.parse_atom() };
     }
 
     private parse_columns_expr(
@@ -466,7 +517,14 @@ export class PSQLParser {
             this.skip_kw("as");
         }
         let alias = undefined;
-        if (!this.is_punc() && !this.is_kw() && !this.token.eof()) {
+        if (
+            !this.is_punc() &&
+            !this.is_kw() &&
+            !this.token.eof() &&
+            !this.is_join() &&
+            !this.is_fetch() &&
+            !(this.is_var_case_insentive("using") && this.next_is("("))
+        ) {
             alias = this.parse_expression();
         }
         return {
@@ -478,65 +536,27 @@ export class PSQLParser {
     }
 
     private parse_join_itens(): PSQLAstJoin[] {
-        if (
-            this.token.eof() ||
-            this.is_punc(")") ||
-            !this.is_kw_multiple([
-                "inner",
-                "left",
-                "right",
-                "cross",
-                "outer",
-                "join",
-            ])
-        )
-            return [];
-
         let retorno: PSQLAstJoin[] = [];
 
-        do {
-            let join_type = "";
-            if (
-                this.is_kw_multiple([
-                    "inner",
-                    "left",
-                    "right",
-                    "cross",
-                    "outer",
-                    "join",
-                ])
-            )
-                join_type += this.token.next().value.toLowerCase() + " ";
-            if (this.is_kw_multiple(["outer", "join"]))
-                join_type += this.token.next().value.toLowerCase() + " ";
-            if (this.is_kw_multiple(["join"]))
-                join_type += this.token.next().value.toLowerCase() + " ";
+        while (this.is_join()) {
+            let words: string[] = [];
+            do words.push(this.token.next().value.toLowerCase());
+            while (words[words.length - 1] != "join" && this.is_join());
 
-            join_type = join_type.trim();
-
-            let table_ref = this.parse_single_table_ref();
-
-            this.skip_kw("on");
-
-            let on = this.parse_expression();
-
-            retorno.push({
+            let join: PSQLAstJoin = {
                 type: "join",
-                join_type: join_type,
-                table: table_ref,
-                on: on,
-            });
-        } while (
-            !this.token.eof() &&
-            this.is_kw_multiple([
-                "inner",
-                "left",
-                "right",
-                "cross",
-                "outer",
-                "join",
-            ])
-        );
+                join_type: words.join(" "),
+                table: this.parse_single_table_ref(),
+            };
+            if (this.is_var_case_insentive("using")) {
+                this.token.next();
+                join.using = this.parse_tuple();
+            } else if (words[0] != "cross" && words[0] != "natural") {
+                this.skip_kw("on");
+                join.on = this.parse_expression();
+            }
+            retorno.push(join);
+        }
         return retorno;
     }
 
@@ -600,10 +620,25 @@ export class PSQLParser {
         return this.parse_expression();
     }
 
-    private parse_call(func): PSQLAstCall {
+    private parse_call(func): PSQLAst {
         if (!this.is_punc("(")) this.token.croak("Esperando (");
         let symbol = this.pcomment_symbol(func);
         let args;
+
+        if (this.next_is("+")) {
+            this.skip_punc("(");
+            this.skip_op("+");
+            this.skip_punc(")");
+            return { type: "outer", column: func };
+        }
+        if (symbol.type == "var" && symbol.value.toLowerCase() == "cast") {
+            this.skip_punc("(");
+            let value = this.parse_expression();
+            this.skip_kw("as");
+            let to = this.parse_expression();
+            this.skip_punc(")");
+            return { type: "cast", func: func, value: value, to: to };
+        }
 
         if (this.is_agg_function(symbol)) {
             args = this.parse_columns_expr(true);
@@ -611,11 +646,29 @@ export class PSQLParser {
             args = this.parse_tuple();
         }
 
-        return {
+        let call: PSQLAstCall = {
             type: "call",
             func: func,
             args: args,
         };
+        return this.is_kw("over") ? this.parse_over(call) : call;
+    }
+
+    private parse_over(call: PSQLAstCall): PSQLAstOver {
+        this.skip_kw("over");
+        this.skip_punc("(");
+        let partition: PSQLAst[] = [];
+        if (this.is_kw("partition") || this.is_var_case_insentive("partition")) {
+            this.token.next();
+            this.skip_kw("by");
+            do {
+                if (this.is_punc(",")) this.skip_punc(",");
+                partition.push(this.parse_expression());
+            } while (this.is_punc(","));
+        }
+        let order_by = this.parse_order_by_itens();
+        this.skip_punc(")");
+        return { type: "over", call: call, partition: partition, order_by: order_by };
     }
 
     private parse_union(func) {
@@ -641,12 +694,14 @@ export class PSQLParser {
     }
     private parse_tuple(): PSQLAstTuple {
         this.skip_punc("(");
+        // * "GETDATE()"
         let values = [];
-        do {
-            if (this.is_punc(",")) this.skip_punc(",");
+        if (!this.is_punc(")"))
+            do {
+                if (this.is_punc(",")) this.skip_punc(",");
 
-            values.push(this.parse_expression());
-        } while (this.is_punc(","));
+                values.push(this.parse_expression());
+            } while (this.is_punc(","));
 
         this.skip_punc(")");
 
@@ -718,21 +773,22 @@ export class PSQLParser {
                     prox_is_between = true;
                 }
 
-                return this.maybe_binary(
-                    {
-                        type: "binary",
-                        operator: tok.value,
-                        not: not,
-                        left: left,
-                        right: this.maybe_binary(
-                            this.maybe_var_dot(() => this.parse_atom()),
-                            his_prec,
-                            prox_is_between
-                        ),
-                    },
-                    my_prec,
-                    is_between
-                );
+                let binary: PSQLAst = {
+                    type: "binary",
+                    operator: tok.value,
+                    not: not,
+                    left: left,
+                    right: this.maybe_binary(
+                        this.parse_operand(),
+                        his_prec,
+                        prox_is_between
+                    ),
+                };
+                if (tok.value.toLowerCase() == "like" && this.is_var_case_insentive("escape")) {
+                    this.token.next();
+                    binary.escape = this.parse_atom();
+                }
+                return this.maybe_binary(binary, my_prec, is_between);
             }
         }
 
@@ -770,7 +826,7 @@ export class PSQLParser {
         return expr_;
     }
 
-    private maybe_call<T>(expr: () => T): T | PSQLAstCall {
+    private maybe_call<T>(expr: () => T): T | PSQLAst {
         let expr_ = expr();
         let last_symbol = this.pcomment_symbol(expr_);
         if (this.is_punc("(")) {
@@ -786,6 +842,13 @@ export class PSQLParser {
             if (this.is_punc("(")) return this.parse_tuple();
 
             if (this.is_punc(":")) return this.parse_param();
+
+            if (this.is_var_case_insentive("with") && !this.next_is("("))
+                return this.parse_with();
+
+            // * "LEFT(A, 2)" é função, e não o começo de um JOIN
+            if (this.is_kw_multiple(["left", "right"]) && this.next_is("("))
+                return { type: "var", value: this.token.next().value };
 
             if (this.is_kw("select")) return this.parse_select();
             if (this.is_kw("insert")) return this.parse_insert();
@@ -827,23 +890,18 @@ export class PSQLParser {
         });
     }
 
+    /* Um valor de uma conta ou condição: "A", "T.A", "T.A(+)", "DONO.FUNCAO(1)" */
+    private parse_operand(): PSQLAst {
+        return this.maybe_call(() => this.maybe_var_dot(() => this.parse_atom()));
+    }
+
     /* O que o NOT e o EXISTS negam ou testam: o AND ou OR que vier depois não é deles */
     private parse_condicao() {
-        return this.maybe_call(() =>
-            this.maybe_binary(
-                this.maybe_var_dot(() => this.parse_atom()),
-                this.PRECEDENCE["AND"]
-            )
-        );
+        return this.maybe_call(() => this.maybe_binary(this.parse_operand(), this.PRECEDENCE["AND"]));
     }
 
     private parse_expression() {
-        return this.maybe_call(() =>
-            this.maybe_binary(
-                this.maybe_var_dot(() => this.parse_atom()),
-                0
-            )
-        );
+        return this.maybe_call(() => this.maybe_binary(this.parse_operand(), 0));
     }
 
     parse(): PSQLAst {

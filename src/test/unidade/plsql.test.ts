@@ -222,19 +222,104 @@ suite("Formatador de SQL: o que ele não lê", () => {
         for (const sql of ["select A from T;", "exec PROC 1", "and A = 1", "select A B C from T", "select A from T $"]) nao_le(sql);
     });
 
-    test("defeito conhecido: SQL certo que ele não lê, e por isso fica sem formatar", () => {
+    test("comentário com --, que vai até o fim da linha: juntar ou quebrar linhas mudaria o que é comentário", () => {
         nao_le("select A from T where B = 1 -- fim");
-        nao_le("select case A when 1 then 'x' else 'y' end from T");
-        nao_le("select case when A = 1 then 'x' end from T");
-        nao_le("select A, count(*) from T group by A having count(*) > 1 order by A");
-        nao_le("select listagg(A, ',') within group (order by A desc) from T");
-        nao_le("select max(A) over (partition by B) from T");
-        nao_le("select A from T, U where T.A = U.A(+)");
-        nao_le("select A from T cross join U");
-        nao_le("select A from T join U using (X)");
-        nao_le("with X as (select 1 from dual) select * from X");
-        nao_le("select A from T where B like :aX escape '!'");
-        nao_le("select A from T where B=-1");
+        nao_le("select A from T where B = 1--2");
+        nao_le("select A, -- o código\n B from T");
+    });
+});
+
+suite("Formatador de SQL: o que ele passou a ler no F7", () => {
+    test("WITH, com uma consulta ou várias, com colunas e dentro de outro comando", () => {
+        const x = ["WITH X AS (", "\tSELECT", "\t\t1", "\tFROM", "\t\tdual"];
+        const fim = ["SELECT", "\t*", "FROM", "\tX"];
+        formata("with X as (select 1 from dual) select * from X", ...x, ")", ...fim);
+        formata(
+            "with X as (select 1 from dual), Y (A, B) as (select 1, 2 from X) select * from X",
+            ...[...x, "),", "Y (A, B) AS (", "\tSELECT", "\t\t1,", "\t\t2", "\tFROM", "\t\tX", ")", ...fim]
+        );
+        formata("insert into T (A) with X as (select 1 from dual) select * from X", "INSERT INTO T(", "\tA", ")", ...x, ")", ...fim);
+    });
+
+    test("CASE sem ELSE e CASE com o valor antes do WHEN", () => {
+        formata("select case when A = 1 then 'x' end from T", "SELECT", "\tCASE  WHEN A = 1 THEN 'x' END ", "FROM", "\tT");
+        formata(
+            "select case A when 1 then 'x' when 2 then 'z' else 'y' end from T",
+            ...["SELECT", "\tCASE A WHEN 1 THEN 'x' WHEN 2 THEN 'z' ELSE 'y' END ", "FROM", "\tT"]
+        );
+    });
+
+    test("junções: (+), CROSS, NATURAL, FULL e USING", () => {
+        const de = (from: string, ...linhas: string[]) => formata("select A from " + from, "SELECT", "\tA", "FROM", "\tT", ...linhas);
+        formata(
+            "select A from T, U where T.A = U.A(+) and U.B (+)=1",
+            ...["SELECT", "\tA", "FROM", "\tT,", "\tU", "WHERE", "\tT.A = U.A(+)", "\tAND U.B(+) = 1"]
+        );
+        de("T cross join U where A=1", "\tCROSS JOIN U", "WHERE", "\tA = 1");
+        de("T natural join U", "\tNATURAL JOIN U");
+        de("T full outer join U on T.A=U.A", "\tFULL OUTER JOIN U ON", "\t\tT.A = U.A");
+        de("T join U using (X,Y) left join Z on Z.A=1", "\tJOIN U USING (X, Y)", "\tLEFT JOIN Z ON", "\t\tZ.A = 1");
+    });
+
+    test("natural, full, using, fetch e escape continuam podendo ser nome", () => {
+        formata("select T.full, escape from T natural", "SELECT", "\tT.full,", "\tescape", "FROM", "\tT natural");
+        formata("select using as fetch from T full", "SELECT", "\tusing AS fetch", "FROM", "\tT full");
+    });
+
+    test("HAVING antes do ORDER BY, ou depois, como estiver", () => {
+        const [having, order] = [["HAVING", "\tcount(*) > 1"], ["ORDER BY", "\tA DESC"]];
+        const ate = ["SELECT", "\tA", "FROM", "\tT", "GROUP BY", "\tA"];
+        formata("select A from T group by A having count(*)>1 order by A desc", ...ate, ...having, ...order);
+        formata("select A from T group by A order by A desc having count(*)>1", ...ate, ...order, ...having);
+    });
+
+    test("FETCH FIRST", () => {
+        const ate = ["SELECT", "\tA", "FROM", "\tT"];
+        formata("select A from T fetch first 10 rows only", ...ate, "FETCH FIRST 10 ROWS ONLY");
+        formata("select A from T order by A fetch next row only", ...ate, "ORDER BY", "\tA", "FETCH NEXT ROW ONLY");
+        nao_le("select A from T fetch first 10 rows");
+    });
+
+    test("OVER e a ordem do LISTAGG", () => {
+        formata(
+            "select max(A) over (partition by B,C order by D desc), row_number() over() from T",
+            ...["SELECT", "\tmax(A) OVER (PARTITION BY B, C ORDER BY D DESC),", "\trow_number() OVER ()", "FROM", "\tT"]
+        );
+        formata(
+            "select listagg(A,',') within group (order by A desc) from T",
+            ...["SELECT", "\tLISTAGG(A, ',') WITHIN GROUP ( ORDER BY A DESC)", "FROM", "\tT"]
+        );
+    });
+
+    test("LIKE com ESCAPE, sem levar o AND que vem depois", () => {
+        formata(
+            "select A from T where B not like :aX escape '!' and C=1",
+            ...["SELECT", "\tA", "FROM", "\tT", "WHERE", "\tB NOT LIKE :aX ESCAPE '!'", "\tAND C = 1"]
+        );
+    });
+
+    test("sinal colado no operador, e na frente de parêntese e de função", () => {
+        formata(
+            "select -(A+1),-max(A) from T where B=-1 and C<>-:nX",
+            ...["SELECT", "\t-(A + 1),", "\t-max(A)", "FROM", "\tT", "WHERE", "\tB = -1", "\tAND C <> -:nX"]
+        );
+    });
+
+    test("função sem parâmetro, CAST e LEFT ou RIGHT como função", () => {
+        formata(
+            "select GETDATE(),cast(A as number(10,2)),left(A,2) X from T left join U on right(U.A,2)='x'",
+            ...["SELECT", "\tGETDATE(),", "\tcast(A AS number(10, 2)),", "\tleft(A, 2) X"],
+            ...["FROM", "\tT", "\tLEFT JOIN U ON", "\t\tright(U.A, 2) = 'x'"]
+        );
+    });
+
+    test("concatenação comprida fica com um pedaço por linha", () => {
+        formata("select A||'-'||B from T", "SELECT", "\tA || '-' || B", "FROM", "\tT");
+        const [a, b] = ["a".repeat(60), "b".repeat(60)];
+        formata(
+            `update T set A='${a}'||B||'${b}',C=1`,
+            ...["UPDATE", "\tT", "SET", `\tA = '${a}'`, "\t\t|| B", `\t\t|| '${b}',`, "\tC = 1"]
+        );
     });
 });
 
